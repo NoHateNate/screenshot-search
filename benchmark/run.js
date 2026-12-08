@@ -2,13 +2,14 @@
 //
 //   node benchmark/run.js
 //   node benchmark/run.js 8
+//   node benchmark/run.js 1 benchmark/recall.html?auto=1
 //
 // Generates synthetic 1280×720 screenshots in the page, loads the vendored
 // English model once, then recognizes the images with the same worker pool as
 // the app. Prints a JSON report. One thousand images is the one-time init plus
 // the sample's wall-clock time scaled by 1000 / sample count.
-// Screenshots larger than 1280px on the long side are scaled to that before OCR,
-// so a 16:9 screenshot costs about the same as these samples.
+// These samples are already 1280px on the long side, so they stay on the
+// single pass. A large photo whose first read is thin is tried once at 1600.
 
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -21,6 +22,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sampleCount = Number(process.argv[2] || 6);
+const pagePath = process.argv[3] || `benchmark/index.html?auto=1&n=${sampleCount}`;
 const chromeBin = process.env.CHROME_PATH || "google-chrome";
 
 const TYPES = {
@@ -156,6 +158,7 @@ async function readBenchmark(port, pageUrl, timeoutMs) {
       const text = message.params.args
         .map((arg) => arg.value || arg.description || "")
         .join(" ");
+      if (text.startsWith("PROBE ")) console.log(text);
       if (!text.startsWith("BENCHMARK ")) return;
       clearTimeout(timer);
       resolve(JSON.parse(text.slice("BENCHMARK ".length)));
@@ -171,7 +174,7 @@ const userDataDir = mkdtempSync(join(tmpdir(), "screenshot-search-bench-"));
 let chrome;
 try {
   const address = server.address();
-  const pageUrl = `http://127.0.0.1:${address.port}/benchmark/index.html?auto=1&n=${sampleCount}`;
+  const pageUrl = `http://127.0.0.1:${address.port}/${String(pagePath).replace(/^\/+/, "")}`;
   chrome = await launchChrome(userDataDir);
   const report = await readBenchmark(chrome.port, pageUrl, 8 * 60 * 1000);
   const cpu = cpus()[0];
@@ -186,5 +189,9 @@ try {
 } finally {
   if (chrome) chrome.proc.kill("SIGKILL");
   server.close();
-  rmSync(userDataDir, { recursive: true, force: true });
+  try {
+    rmSync(userDataDir, { recursive: true, force: true });
+  } catch {
+    // Chrome can still be releasing the profile directory.
+  }
 }
