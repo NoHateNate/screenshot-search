@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Screenshot search benchmark</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <main>
+    <h1>OCR benchmark</h1>
+    <p class="lede">Times the same English OCR path the app uses, on generated 1280×720 images. Nothing is uploaded.</p>
+    <p class="hint">Open this page from a local web server. The <code>benchmark/run.js</code> script does that for you.</p>
+    <div class="actions">
+      <button type="button" id="run" class="primary">Run sample</button>
+    </div>
+    <pre id="result" aria-live="polite"></pre>
+  </main>
+  <script type="module" src="./bench.js"></script>
+</body>
+</html>
