@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { previewText, queryWords, searchScreenshots } from "./search.js";
+import { editBudget, editDistanceAtMost, previewText, queryWords, searchScreenshots } from "./search.js";
 
 function hit(text, query, name = "shot.png") {
   return searchScreenshots([{ name, text }], query)[0];
@@ -112,6 +112,131 @@ test("nearby words are both highlighted", () => {
 test("a screenshot with no text can still be found by name", () => {
   const result = hit("", "shot", "shot.png");
   assert.equal(result.matchedBy, "name");
+});
+
+function fullDistance(a, b) {
+  const prev = new Array(b.length + 1);
+  const curr = new Array(b.length + 1);
+  for (let j = 0; j <= b.length; j += 1) prev[j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+test("edit distance matches a full Levenshtein check and respects the cap", () => {
+  assert.equal(editDistanceAtMost("wahl", "waal", 1), 1);
+  assert.equal(editDistanceAtMost("bluebird", "bluuebird", 2), 1);
+  assert.equal(editDistanceAtMost("debounce", "debouce", 1), 1);
+  assert.equal(editDistanceAtMost("kitten", "sitting", 2), 3);
+  assert.equal(editDistanceAtMost("ab", "ba", 1), 2);
+  assert.equal(editBudget("cat"), 0);
+  assert.equal(editBudget("wahl"), 1);
+  assert.equal(editBudget("debounce"), 2);
+  const alphabet = "abcdefghij";
+  let seed = 17;
+  const next = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed;
+  };
+  for (let n = 0; n < 200; n += 1) {
+    const left = Array.from({ length: next() % 9 }, () => alphabet[next() % alphabet.length]).join("");
+    const right = Array.from({ length: next() % 9 }, () => alphabet[next() % alphabet.length]).join("");
+    const max = next() % 3;
+    const full = fullDistance(left, right);
+    const capped = full <= max ? full : max + 1;
+    assert.equal(editDistanceAtMost(left, right, max), capped, `${left} ${right} ${max}`);
+  }
+});
+
+test("a 4-letter word forgives one edit, and an 8-letter word forgives two", () => {
+  const waal = hit("the logo was read as WAAL", "wahl");
+  assert.equal(waal.matchQuality, "fuzzy");
+  assert.equal(waal.edits, 1);
+  assert.equal(marked(waal), "WAAL");
+
+  const blue = hit("a bluebird sat on the fence", "bluuebird");
+  assert.equal(blue.matchQuality, "fuzzy");
+  assert.equal(blue.edits, 1);
+  assert.match(marked(blue), /bluebird/);
+
+  const bounce = hit("use the debounce helper", "debouce");
+  assert.equal(bounce.matchQuality, "fuzzy");
+  assert.equal(bounce.edits, 1);
+  assert.match(marked(bounce), /debounce/);
+
+  const two = hit("a bluebird flew past", "blxxbird");
+  assert.equal(two.edits, 2);
+  assert.equal(hit("debounce helper", "debuce"), undefined);
+  assert.equal(hit("the cat sat", "cot"), undefined);
+});
+
+test("an OCR confusion does not use up the one-edit budget", () => {
+  const result = hit("brand waa1 on the box", "wahl");
+  assert.equal(result.matchQuality, "fuzzy");
+  assert.equal(result.edits, 1);
+  assert.equal(hit("bi11 due", "bill").matchQuality, "exact");
+  assert.equal(hit("bi11 due", "bill").edits, 0);
+});
+
+test("exact matches rank above close matches, and the original order holds inside a tier", () => {
+  const results = searchScreenshots(
+    [
+      { name: "fuzzy-first.png", text: "see the waal logo" },
+      { name: "exact-a.png", text: "wahl clipper on the shelf" },
+      { name: "exact-b.png", text: "another wahl photo" },
+      { name: "wahl-box.png", text: "no logo here" },
+    ],
+    "wahl",
+  );
+  assert.deepEqual(
+    results.map((result) => result.item.text.slice(0, 12)),
+    ["wahl clipper", "another wahl", "no logo here", "see the waal"],
+  );
+  assert.deepEqual(
+    results.map((result) => result.matchQuality),
+    ["exact", "exact", "exact", "fuzzy"],
+  );
+  assert.equal(results[2].matchedBy, "name");
+  assert.equal(results[3].matchedBy, "text");
+});
+
+test("every query word must match, including a close one", () => {
+  assert.ok(hit("bluebird song on the radio", "bluuebird song"));
+  assert.equal(hit("bluebird on the radio", "bluuebird song"), undefined);
+});
+
+test("a close match can come from the file name", () => {
+  const result = hit("no words here", "invoce", "scans/invoice.png");
+  assert.equal(result.matchedBy, "name");
+  assert.equal(result.matchQuality, "fuzzy");
+  assert.match(marked(result), /invoice/);
+});
+
+test("fuzzy search stays quick across a couple thousand screenshots", () => {
+  const items = [];
+  for (let i = 0; i < 2000; i += 1) {
+    items.push({
+      name: `folder/shot-${i}.png`,
+      text: `Notes about bluebird number ${i} and the debounce helper in the widget panel with a wahl logo nearby`,
+    });
+  }
+  const warm = searchScreenshots(items, "bluebird");
+  assert.equal(warm.length, 2000);
+  assert.equal(warm[0].matchQuality, "exact");
+  const start = performance.now();
+  const typos = searchScreenshots(items, "bluuebird");
+  const missing = searchScreenshots(items, "zzqqxxww");
+  const elapsed = performance.now() - start;
+  assert.equal(typos.length, 2000);
+  assert.equal(typos[0].matchQuality, "fuzzy");
+  assert.equal(missing.length, 0);
+  assert.ok(elapsed < 500, `close-match search took ${elapsed.toFixed(0)} ms`);
 });
 
 test("preview text collapses whitespace and truncates", () => {

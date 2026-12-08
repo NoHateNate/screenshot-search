@@ -2,6 +2,7 @@ import { deleteAll, readAll, writeRecord } from "./db.js";
 import {
   MAX_FILE_BYTES,
   MAX_IMAGES,
+  OCR_VERSION,
   estimateRemainingMs,
   formatRemaining,
   isImageName,
@@ -174,6 +175,13 @@ function renderCard(hit) {
     button.append(snippet);
   }
 
+  if (hit.matchQuality === "fuzzy") {
+    const note = document.createElement("p");
+    note.className = "close-match";
+    note.textContent = "Close match";
+    button.append(note);
+  }
+
   if (item.error) {
     const error = document.createElement("p");
     error.className = "error-line";
@@ -258,6 +266,7 @@ async function readOne(pool, item, isCancelled) {
     width: 0,
     height: 0,
     error: null,
+    ocrVersion: OCR_VERSION,
     indexedAt: Date.now(),
   };
   if (item.handle) record.handle = item.handle;
@@ -574,6 +583,12 @@ viewer.addEventListener("close", () => {
 try {
   records = await readAll();
   records.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const stale = records.some((row) => !row.error && (row.ocrVersion || 1) < OCR_VERSION);
+  if (stale) {
+    setNotice(
+      "Saved text was read by an older version of the reader. Choose the same folder again to re-read the images. Search still works on what is already saved.",
+    );
+  }
 } catch {
   records = [];
   setNotice("This browser blocked local storage, so the index can't be saved.");
