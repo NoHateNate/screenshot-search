@@ -1,5 +1,8 @@
 // Search extracted screenshot text.
 // Every word must match. Case, punctuation, and a few common OCR mix-ups are ignored.
+// A query word of 4 or more letters may also be one edit off (two edits at 8+).
+// Those hits sort after exact matches. Fuzzy compares whole words, after the
+// exact scan, so a short word can still match inside a longer one.
 
 const CONFUSIONS = {
   0: "0o",
@@ -24,6 +27,78 @@ const SNIPPET_RADIUS = 42;
 const PREVIEW_LIMIT = 90;
 
 const preparedCache = new WeakMap();
+
+// Single-character confusions are free during an edit, so a misread digit does
+// not use up the one-edit budget. The exact regex path still handles rn/m and vv/w.
+const CANON = {
+  o: "0",
+  i: "1",
+  l: "1",
+  s: "5",
+  z: "2",
+  b: "8",
+  g: "6",
+};
+
+let bandPrev = new Uint16Array(32);
+let bandCurr = new Uint16Array(32);
+
+export function editBudget(word) {
+  const length = typeof word === "string" ? word.length : 0;
+  if (length >= 8) return 2;
+  if (length >= 4) return 1;
+  return 0;
+}
+
+export function canonWord(word) {
+  let out = "";
+  for (let i = 0; i < word.length; i += 1) out += CANON[word[i]] || word[i];
+  return out;
+}
+
+// Levenshtein distance, or max + 1 when the distance is larger than max.
+export function editDistanceAtMost(a, b, max) {
+  if (a === b) return 0;
+  const al = a.length;
+  const bl = b.length;
+  const cap = max + 1;
+  if (Math.abs(al - bl) > max) return cap;
+  if (al === 0) return bl <= max ? bl : cap;
+  if (bl === 0) return al <= max ? al : cap;
+  const need = bl + 1;
+  if (bandPrev.length < need) {
+    bandPrev = new Uint16Array(need);
+    bandCurr = new Uint16Array(need);
+  }
+  let prev = bandPrev;
+  let curr = bandCurr;
+  for (let j = 0; j <= bl; j += 1) prev[j] = j <= max ? j : cap;
+  for (let i = 1; i <= al; i += 1) {
+    curr[0] = i <= max ? i : cap;
+    let rowMin = curr[0];
+    const from = Math.max(1, i - max);
+    const to = Math.min(bl, i + max);
+    for (let j = 1; j < from; j += 1) curr[j] = cap;
+    const aCode = a.charCodeAt(i - 1);
+    for (let j = from; j <= to; j += 1) {
+      const cost = aCode === b.charCodeAt(j - 1) ? 0 : 1;
+      let value = prev[j] + 1;
+      const inserted = curr[j - 1] + 1;
+      if (inserted < value) value = inserted;
+      const replaced = prev[j - 1] + cost;
+      if (replaced < value) value = replaced;
+      if (value > cap) value = cap;
+      curr[j] = value;
+      if (value < rowMin) rowMin = value;
+    }
+    for (let j = to + 1; j <= bl; j += 1) curr[j] = cap;
+    if (rowMin > max) return cap;
+    const swap = prev;
+    prev = curr;
+    curr = swap;
+  }
+  return prev[bl] <= max ? prev[bl] : cap;
+}
 
 export function analyze(text) {
   const source = typeof text === "string" ? text : "";
@@ -168,22 +243,113 @@ function segmentsFrom(source, ranges, windowed) {
   return segments;
 }
 
+function tokensFrom(norm) {
+  const tokens = [];
+  const byLength = [];
+  let i = 0;
+  while (i < norm.length) {
+    while (norm[i] === " ") i += 1;
+    if (i >= norm.length) break;
+    const start = i;
+    while (i < norm.length && norm[i] !== " ") i += 1;
+    const word = norm.slice(start, i);
+    const token = { word, canon: canonWord(word), start, end: i };
+    tokens.push(token);
+    const bucket = byLength[token.canon.length];
+    if (bucket) bucket.push(token);
+    else byLength[token.canon.length] = [token];
+  }
+  return { tokens, byLength };
+}
+
+function preparedField(text) {
+  const field = analyze(text || "");
+  const indexed = tokensFrom(field.norm);
+  field.tokens = indexed.tokens;
+  field.byLength = indexed.byLength;
+  return field;
+}
+
 function preparedFor(item) {
   let cached = preparedCache.get(item);
   if (!cached) {
     cached = {
-      text: analyze(item.text || ""),
-      name: analyze(item.name || ""),
+      text: preparedField(item.text),
+      name: preparedField(item.name),
     };
     preparedCache.set(item, cached);
   }
   return cached;
 }
 
+function tokenRange(prepared, token) {
+  const start = prepared.map[token.start];
+  const end = prepared.map[token.end - 1] + 1;
+  if (!(end > start)) return null;
+  return [start, end];
+}
+
+function fuzzyHits(prepared, canonQuery, budget) {
+  const qLen = canonQuery.length;
+  let best = null;
+  const lo = qLen - budget > 0 ? qLen - budget : 0;
+  const hi = qLen + budget;
+  for (let len = lo; len <= hi; len += 1) {
+    const bucket = prepared.byLength[len];
+    if (!bucket) continue;
+    for (const token of bucket) {
+      if (token.canon === canonQuery) {
+        if (!best || best.distance > 0) best = { distance: 0, tokens: [token] };
+        else best.tokens.push(token);
+        continue;
+      }
+      if (best && best.distance === 0) continue;
+      const distance = editDistanceAtMost(canonQuery, token.canon, budget);
+      if (distance > budget) continue;
+      if (!best || distance < best.distance) best = { distance, tokens: [token] };
+      else if (distance === best.distance) best.tokens.push(token);
+    }
+  }
+  return best;
+}
+
+function matchField(prepared, words, canonWords, budgets) {
+  const ranges = [];
+  let edits = 0;
+  for (let i = 0; i < words.length; i += 1) {
+    const exact = rangesFor(prepared, [words[i]]);
+    if (exact) {
+      ranges.push(...exact);
+      continue;
+    }
+    const budget = budgets[i];
+    if (budget === 0) return null;
+    const hit = fuzzyHits(prepared, canonWords[i], budget);
+    if (!hit) return null;
+    edits += hit.distance;
+    for (const token of hit.tokens) {
+      const range = tokenRange(prepared, token);
+      if (range) ranges.push(range);
+    }
+  }
+  if (ranges.length === 0) return null;
+  return { ranges: mergeRanges(ranges), edits };
+}
+
+function rank(hit) {
+  if (hit.matchedBy === "all") return 0;
+  const fuzzy = hit.matchQuality === "fuzzy" ? 2 : 0;
+  const name = hit.matchedBy === "name" ? 1 : 0;
+  return fuzzy + name;
+}
+
 // items are { name, text, ... }. An empty query returns every item.
-// matchedBy is "all", "text", or "name". segments are { text, match }.
+// matchedBy is "all", "text", or "name". matchQuality is "all", "exact", or "fuzzy".
+// segments are { text, match }.
 export function searchScreenshots(items, query) {
   const words = queryWords(query);
+  const canonWords = words.map(canonWord);
+  const budgets = words.map(editBudget);
   const results = [];
   for (const item of items) {
     if (words.length === 0) {
@@ -191,27 +357,38 @@ export function searchScreenshots(items, query) {
         item,
         segments: item.error ? [] : segmentsFrom(item.text || "", null, false),
         matchedBy: "all",
+        matchQuality: "all",
+        edits: 0,
       });
       continue;
     }
     const prepared = preparedFor(item);
-    const textRanges = rangesFor(prepared.text, words);
-    if (textRanges) {
+    const textHit = matchField(prepared.text, words, canonWords, budgets);
+    if (textHit) {
       results.push({
         item,
-        segments: segmentsFrom(prepared.text.source, textRanges, true),
+        segments: segmentsFrom(prepared.text.source, textHit.ranges, true),
         matchedBy: "text",
+        matchQuality: textHit.edits > 0 ? "fuzzy" : "exact",
+        edits: textHit.edits,
       });
       continue;
     }
-    const nameRanges = rangesFor(prepared.name, words);
-    if (nameRanges) {
+    const nameHit = matchField(prepared.name, words, canonWords, budgets);
+    if (nameHit) {
       results.push({
         item,
-        segments: segmentsFrom(prepared.name.source, nameRanges, true),
+        segments: segmentsFrom(prepared.name.source, nameHit.ranges, true),
         matchedBy: "name",
+        matchQuality: nameHit.edits > 0 ? "fuzzy" : "exact",
+        edits: nameHit.edits,
       });
     }
   }
+  results.sort((a, b) => {
+    const byRank = rank(a) - rank(b);
+    if (byRank !== 0) return byRank;
+    return a.edits - b.edits;
+  });
   return results;
 }

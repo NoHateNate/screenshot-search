@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A second OCR pass reads light text on a saturated blue or green region, when that region is large enough to be a letter. A sideways photo with no EXIF tag is tried at 90° and 270°, and the fuller read is kept. A large photo whose first read is thin is tried once at 1600 pixels.
+- Search allows one edit on a word of 4 or more letters, and two edits on a word of 8 or more. Exact matches are listed first. A close match is labeled.
+- An index from the previous reader still searches. Choosing the folder again re-reads those files. The page says so.
+
 ## v1.0.0
 
 Search a folder of screenshots by the text inside them. The page runs in the browser, with no account and no build step.

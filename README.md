@@ -21,8 +21,8 @@ https://nohatenate.github.io/screenshot-search/
 - Choose a folder of screenshots, or add images, or drop them on the page.
 - Reads the English text with Tesseract in a Web Worker, so the page stays usable.
 - Shows progress as a count of images done, an estimate of the time left, and a cancel button.
-- Saves the text and a small thumbnail in this browser. A later visit OCRs only files that are new or changed.
-- Search is instant as you type. Every word has to match, case does not matter, and a few common OCR mix-ups are ignored.
+- Saves the text and a small thumbnail in this browser. A later visit OCRs only files that are new, changed, or were read by an older version of the reader.
+- Search is instant as you type. Every word has to match, and case does not matter. A few common OCR mix-ups are ignored. A word of 4 or more letters can also be off by one inserted, deleted, or replaced character (two, once the word has 8 letters). Exact matches are listed first. A close match is labeled.
 - Results are a thumbnail grid. The matching words are highlighted. Click a result to open the full image from this session.
 
 `samples/` has a few generated images of text, for trying the page. They are not real screenshots.
@@ -33,9 +33,15 @@ The folder button uses the File System Access API (`showDirectoryPicker`) and wa
 
 OCR uses vendored [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0, English, in its Web Worker. On a machine with at least four cores the page uses two workers. Images are scaled so the long side is at most 1280 pixels before they are read. The language data is the fast English model, which is quicker and less accurate than Tesseract's best model.
 
-The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, and last modified time all match the saved row. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
+A normal screenshot is read once. Another read is added only when the first one looks thin, or when the picture has a real patch of light text on a saturated color (a blue or green button, a chat bubble):
 
-A service worker caches the app shell, including the OCR files, under the name `screenshot-search-v1`. After the first visit the page opens offline. Bump that name in `sw.js` if those files change.
+- Light glyphs inside that colored region are turned into black text on white and read on their own. A plain inverted copy of the whole image was tried and did not recover the button labels. A blue link on a white page is not large enough to start this pass.
+- If the first read is almost empty or the confidence is low, the same image is tried at 90° and 270°. The fuller read is kept. This is for photos stored sideways with no EXIF orientation tag. A short line that was already read confidently, such as a logo, is not rotated.
+- A photo whose long side is at least 2000 pixels, and whose 1280-pixel read is still thin, is tried once at 1600 pixels. 1920 was slower on the sample below and missed a character that 1600 got, so the cap stays at 1600.
+
+The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
+
+A service worker caches the app shell, including the OCR files, under the name `screenshot-search-v2`. After the first visit the page opens offline. Bump that name in `sw.js` if those files change.
 
 ## Browser support
 
@@ -48,7 +54,9 @@ The page needs JavaScript. Open it from a web server. A `file://` URL blocks the
 - One index holds about 2,000 images. Extra files are left out, and the page says so.
 - A single image over 40 MB is skipped.
 - OCR is English only.
-- The fast model misreads some text. Search treats `0`/`O`, `1`/`l`/`I`, `5`/`S`, and `rn`/`m` (on longer words) as the same, which does not fix every mistake. Light text on a dark background is easier to miss.
+- The fast model misreads some text. Search treats `0`/`O`, `1`/`l`/`I`, `5`/`S`, `2`/`Z`, `8`/`B`, `6`/`G`, and `rn`/`m` (on longer words) as the same, and those swaps do not use up the edit budget. A close match is a whole word, so a 4-letter query can hit a lot of near words. Exact matches still match inside a longer word.
+- White text on a saturated blue or green region is read in a second pass when that region is big enough to be a letter, not just a link. Light text on a dark neutral bar can still be missed. The sample header "Lantern notes" is an example.
+- An index made before this reader still searches. Choose the same folder again to re-read the files. The page says so.
 - Files you delete from disk stay in the index until you press Clear index. Clear index does not delete the files.
 - Nothing is synced to another browser or another device.
 
@@ -68,7 +76,7 @@ Open http://localhost:8080
 node --test
 ```
 
-The tests cover search, the OCR-tolerant matching, highlighting, and which files are new or changed.
+The tests cover search, close matches, the OCR-tolerant matching, highlighting, the image steps that do not need a browser (the light-on-color mask and rotation), and which files are new or changed.
 
 ## Benchmark
 
@@ -79,23 +87,42 @@ node benchmark/run.js
 node benchmark/run.js 8
 ```
 
-The printed report includes the one-time model load, the wall-clock time for the sample, and an extrapolation to 1,000 images: load once, then scale the sample's wall-clock time by `1000 / sample count`. Screenshots larger than 1280 pixels on the long side are scaled to that before OCR, so a 16:9 screenshot costs about the same as these samples.
+The printed report includes the one-time model load, the wall-clock time for the sample, and an extrapolation to 1,000 images: load once, then scale the sample's wall-clock time by `1000 / sample count`. These samples are already 1280 pixels on the long side, and they have no saturated color region, so they stay on the single pass.
 
-Measured on 8 December 2026 with 8 images, 2 workers, Headless Chrome 157:
+`benchmark/recall.html` runs the hard cases (colored buttons, a chat screenshot, a sideways photo with no EXIF tag, a dark logo, and a large photo with small type) through the same engine and prints which words came back.
 
-| | |
-| --- | --- |
-| Machine | Intel Xeon virtual CPU, 4 cores, 16 GB RAM, Linux. A cloud VM, not a laptop. |
-| Model load | 310 ms |
-| Wall clock for 8 images | 689 ms |
-| Mean time per image | 164 ms |
-| Extrapolated 1,000 images | 86.4 seconds (1.4 minutes) |
+```bash
+node benchmark/run.js 1 benchmark/recall.html?auto=1
+```
 
-That is under the 15 minute line on this machine, with room to spare. A slower laptop was not measured. The same run read the body text of the first sample correctly.
+Measured on 8 December 2026, Headless Chrome 157, on an Intel Xeon virtual CPU with 4 cores and 16 GB RAM. This is a cloud VM, not a laptop. A slower laptop was not measured.
+
+Ordinary 1280×720 screenshots, 8 images, 2 workers. The before run is the previous reader on this same machine. The after run is the current one. Both are a single OCR pass per image. The mean moved down, which is run-to-run noise, not a faster algorithm.
+
+| | Before | After |
+| --- | --- | --- |
+| Model load | 262 ms | 189 ms |
+| Wall clock for 8 images | 664 ms | 575 ms |
+| Mean time per image | 156 ms | 137 ms |
+| Extrapolated 1,000 images | 83 seconds (1.4 minutes) | 72 seconds (1.2 minutes) |
+
+That is under the 15 minute line on this machine, with room to spare. The first sample's body text was read. Its light-on-dark header, "Lantern notes", was not.
+
+The hard set is one image at a time, so the times below are not split across two workers. "Before" is the single 1280-pixel pass. "After" is the current engine, which adds a pass only when it decides the image needs one.
+
+| Image | Before | After |
+| --- | --- | --- |
+| Blue and green buttons (`OK`, `Retry`, `Commit changes`) plus the line "Your notes are ready" | 80–99 ms. Notes and ready only. The button labels were missed. | 235 ms, 2 passes. All five words, including the button labels. |
+| Chat bubbles, white text on blue and green (`bluebird`, `retry`, `upload`) plus "coming tonight" | 147 ms, 1 pass. All four words on a similar image. | 192 ms, 2 passes. All four words. |
+| Sideways photo, no EXIF tag (`organic`, `oats`, `weight`, `june`) | 128 ms. No text. | 255 ms, 2 passes, kept the 270° read. All four words. |
+| Dark logo photo (`WAHL`, `professional`) | 132 ms. Both words. | 108 ms, 1 pass. Both words. A confident short read is not rotated or enlarged. |
+| 3000×2000 photo, 18px type (`serial`, `XK19`, `batch`, `june`) | 80 ms at 1280. Garbled ("Set umber…"). None of the four words. | 193 ms, second pass at 1600. All four words. A 1920px trial was slower and read `XK19` as `X19`, so the cap is 1600. |
+
+Searching `wahl` still finds a row whose text says `WAAL`, and `bluuebird` finds `bluebird`, because those are close matches. They sort below an exact hit. A search of 2,000 short screenshots for one of those typos stayed under half a second in `node --test` on this machine.
 
 ## Dependencies
 
-No package is installed to run or test the app. Tests use Node's built-in test runner. The OCR files under `vendor/` are the only third-party code, and they are loaded from this repo, not from a CDN.
+No package is installed to run or test the app. Tests use Node's built-in test runner. The OCR files under `vendor/` are the only third-party code, and they are loaded from this repo, not from a CDN. The recall work did not add a dependency.
 
 | Piece | Version | License |
 | --- | --- | --- |

@@ -4,6 +4,10 @@
 export const MAX_IMAGES = 2000;
 export const MAX_FILE_BYTES = 40 * 1024 * 1024;
 
+// Bump when the text saved for an image would change. Older rows stay
+// searchable. Choosing the folder again reads them with the current reader.
+export const OCR_VERSION = 2;
+
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp"]);
 
 export function normalizePath(path) {
@@ -25,6 +29,7 @@ export function isImageName(name) {
 // size or lastModified changed. The path is compared by the caller.
 export function needsOcr(file, previous) {
   if (!previous || previous.error) return true;
+  if ((previous.ocrVersion || 1) !== OCR_VERSION) return true;
   return previous.size !== file.size || previous.lastModified !== file.lastModified;
 }
 

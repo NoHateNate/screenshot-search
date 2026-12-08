@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   MAX_IMAGES,
+  OCR_VERSION,
   dedupeByPath,
   estimateRemainingMs,
   formatRemaining,
@@ -33,8 +34,15 @@ test("paths use forward slashes and drop a leading ./", () => {
 
 test("the same name, size, and lastModified does not need OCR", () => {
   const file = { path: "notes/shot.png", size: 100, lastModified: 50 };
-  const saved = { path: "notes/shot.png", size: 100, lastModified: 50 };
+  const saved = { path: "notes/shot.png", size: 100, lastModified: 50, ocrVersion: OCR_VERSION };
   assert.equal(needsOcr(file, saved), false);
+});
+
+test("a row saved by an older reader is read again", () => {
+  const file = { path: "shot.png", size: 100, lastModified: 50 };
+  assert.equal(needsOcr(file, { size: 100, lastModified: 50 }), true);
+  assert.equal(needsOcr(file, { size: 100, lastModified: 50, ocrVersion: 1 }), true);
+  assert.equal(OCR_VERSION, 2);
 });
 
 test("a new file, a size change, a lastModified change, or a previous error needs OCR", () => {
@@ -64,8 +72,8 @@ test("an unchanged file is skipped and a changed file is read again", () => {
       { path: "fresh.png", size: 4, lastModified: 8 },
     ],
     [
-      { path: "same.png", size: 10, lastModified: 1 },
-      { path: "edited.png", size: 11, lastModified: 2 },
+      { path: "same.png", size: 10, lastModified: 1, ocrVersion: OCR_VERSION },
+      { path: "edited.png", size: 11, lastModified: 2, ocrVersion: OCR_VERSION },
     ],
   );
   assert.deepEqual(plan.unchanged.map((file) => file.path), ["same.png"]);
@@ -112,8 +120,8 @@ test("a full index still refreshes a file already in it", () => {
 
 test("rescan of an unchanged folder does no OCR", () => {
   const indexed = [
-    { path: "trip/one.png", size: 20, lastModified: 100 },
-    { path: "trip/two.jpg", size: 30, lastModified: 200 },
+    { path: "trip/one.png", size: 20, lastModified: 100, ocrVersion: OCR_VERSION },
+    { path: "trip/two.jpg", size: 30, lastModified: 200, ocrVersion: OCR_VERSION },
   ];
   const plan = planUpdate(indexed, indexed);
   assert.deepEqual(plan.ocr, []);
