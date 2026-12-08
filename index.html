@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Search your screenshots by the text in them. Runs in the browser. No account and no tracking.">
+  <title>Screenshot search</title>
+  <meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141311" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div>
+        <h1>Screenshot search</h1>
+        <p class="lede">Find a screenshot by the words in it.</p>
+      </div>
+      <p id="index-count">No screenshots indexed yet</p>
+    </header>
+
+    <form id="search-form" role="search">
+      <label for="query">Search the text in your screenshots</label>
+      <input id="query" name="query" type="search" autocomplete="off" spellcheck="false" placeholder="Words to find" enterkeyhint="search">
+    </form>
+    <p class="kbd-hint">Press <kbd>/</kbd> to search.</p>
+
+    <div class="actions">
+      <button type="button" id="choose-folder" class="primary" aria-describedby="folder-hint">Choose folder</button>
+      <label id="file-label" class="file-button">
+        Add files
+        <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple>
+      </label>
+      <button type="button" id="clear">Clear index</button>
+    </div>
+    <p class="hint" id="folder-hint">Choosing a whole folder needs Chrome or Edge. Every other browser can use Add files, or drop images here.</p>
+    <p class="hint">English text only. An index holds about 2,000 images. Only a small thumbnail and the text are saved in this browser.</p>
+
+    <div id="drop" class="drop" tabindex="0" role="button" aria-label="Drop images here, or press Enter to choose files">
+      <p>Drop images here</p>
+    </div>
+
+    <section id="progress-section" class="progress" hidden>
+      <div
+        id="progress"
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        aria-labelledby="progress-label"
+      >
+        <div id="progress-bar"></div>
+      </div>
+      <p id="progress-label">Loading the text reader…</p>
+      <button type="button" id="cancel">Cancel</button>
+    </section>
+
+    <p id="notice" class="notice" hidden></p>
+    <p id="live" class="sr-only" aria-live="polite"></p>
+    <p id="result-count" class="result-count" aria-live="polite"></p>
+    <p id="empty" class="empty">Choose a folder of screenshots, or add images, to search the words in them.</p>
+    <ul id="results" class="grid"></ul>
+
+    <footer class="privacy">
+      <p>Privacy: runs 100% in your browser. No account, no tracking, and your data never leaves your device. Anything saved is stored only in this browser.</p>
+    </footer>
+  </main>
+
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-bar">
+      <p id="viewer-title"></p>
+      <button type="button" id="viewer-close">Close</button>
+    </div>
+    <img id="viewer-img" alt="">
+    <p id="viewer-text"></p>
+    <p id="viewer-note" class="hint" hidden></p>
+  </dialog>
+
+  <noscript>
+    <p class="noscript">This page needs JavaScript. Nothing is sent to a server.</p>
+  </noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
