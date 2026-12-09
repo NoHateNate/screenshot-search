@@ -22,7 +22,7 @@ https://nohatenate.github.io/screenshot-search/
 - Reads the English text with Tesseract in a Web Worker, so the page stays usable.
 - Shows progress as a count of images done, an estimate of the time left, and a cancel button.
 - Saves the text and a small thumbnail in this browser. A later visit OCRs only files that are new, changed, or were read by an older version of the reader.
-- Search is instant as you type. Every word has to match, and case does not matter. A few common OCR mix-ups are ignored. A word of 4 or more letters can also be off by one inserted, deleted, or replaced character (two, once the word has 8 letters). Exact matches are listed first. A close match is labeled.
+- Search is instant as you type. Every word has to match, and case does not matter, including text already saved in this browser. A few common OCR mix-ups are ignored. A word of 4 or more letters can also be off by one inserted, deleted, or replaced character (two, once the word has 8 letters). Exact matches are listed first. A close match is labeled.
 - Results are a thumbnail grid. The matching words are highlighted. Click a result to open the full image from this session.
 
 `samples/` has a few generated images of text, for trying the page. They are not real screenshots.
@@ -41,7 +41,7 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the OCR files, under the name `screenshot-search-v3`. After the first visit the page opens offline. Bump that name in `sw.js` if those files change.
+A service worker caches the app shell, including the OCR files, under the name `screenshot-search-v4`. After the first visit the page opens offline. Bump that name in `sw.js` if those files change.
 
 ## Browser support
 

@@ -34,6 +34,56 @@ test("matching is case-insensitive and ignores punctuation and extra spaces", ()
   assert.equal(marked(result).toLowerCase(), "helloworld");
 });
 
+test("any query case matches any indexed case, including a close match", () => {
+  const text = "The Band Used oy WAHL HOME P; LIMA AAA CORDLESS RO bla...";
+  const unrelated = { name: "list.png", text: "a grocery list for bread" };
+  for (const query of ["wahl", "Wahl", "WAHL"]) {
+    const results = searchScreenshots(
+      [unrelated, { name: "clipper.png", text }],
+      query,
+    );
+    assert.equal(results.length, 1, query);
+    assert.equal(results[0].item.name, "clipper.png");
+    assert.equal(results[0].matchQuality, "exact");
+    assert.equal(results[0].edits, 0);
+    assert.equal(marked(results[0]), "WAHL");
+    assert.deepEqual(queryWords(query), ["wahl"]);
+  }
+
+  const lower = hit("wahl", "WAHL");
+  assert.equal(lower.matchQuality, "exact");
+  assert.equal(marked(lower), "wahl");
+
+  const fuzzy = hit(text, "wahk");
+  assert.equal(fuzzy.matchQuality, "fuzzy");
+  assert.equal(fuzzy.edits, 1);
+  assert.equal(marked(fuzzy), "WAHL");
+
+  const fuzzyCaps = hit("wahl home", "WAHK");
+  assert.equal(fuzzyCaps.matchQuality, "fuzzy");
+  assert.equal(marked(fuzzyCaps), "wahl");
+
+  const named = hit("no words here", "INVOICE", "photos/Invoice.png");
+  assert.equal(named.matchedBy, "name");
+  assert.equal(marked(named), "Invoice");
+});
+
+test("case fold ignores the phone language and treats ß as ss", () => {
+  assert.equal(marked(hit("INVOICE", "invoice")), "INVOICE");
+  assert.equal(marked(hit("invoice", "İnvoice")), "invoice");
+  assert.deepEqual(queryWords("ınvoice"), ["invoice"]);
+  assert.equal(marked(hit("CAFÉ", "cafe")), "CAFÉ");
+  assert.equal(marked(hit("cafe", "CAFÉ")), "cafe");
+
+  const fromSharp = hit("Straße", "STRASSE");
+  assert.equal(fromSharp.matchQuality, "exact");
+  assert.equal(marked(fromSharp), "Straße");
+  const fromAscii = hit("STRASSE", "straße");
+  assert.equal(fromAscii.matchQuality, "exact");
+  assert.equal(marked(fromAscii), "STRASSE");
+  assert.equal(hit("strategy exercise", "straße"), undefined);
+});
+
 test("every word has to match, in any order", () => {
   assert.ok(hit("The world says hello", "hello world"));
   assert.equal(hit("hello there", "hello world"), undefined);
