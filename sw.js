@@ -1,10 +1,12 @@
 // Precaches the app shell, including the local OCR files, so the page opens offline
 // after the first visit. Bump CACHE when the precache list or a cached file changes.
-const CACHE = "screenshot-search-v2";
+const CACHE = "screenshot-search-v3";
 
 const SHELL = [
   "./",
   "./index.html",
+  "./theme.css",
+  "./theme.js",
   "./styles.css",
   "./app.js",
   "./search.js",
@@ -13,6 +15,11 @@ const SHELL = [
   "./ocr.js",
   "./preprocess.js",
   "./favicon.svg",
+  "./logo.svg",
+  "./og.png",
+  "./fonts/inter-latin.woff2",
+  "./fonts/OFL.txt",
+  "./docs/demo.gif",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
