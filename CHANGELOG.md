@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- OCR can also read Spanish, French, Portuguese, and German. English stays on until you change it. The other language files download from this site only after you turn them on, and the service worker keeps a file once it has been fetched. Search ignores accents, so cafe finds café and strasse finds Straße.
 - Search folds case when comparing, for an exact word and for a close match. An index already saved in the browser still matches, and the highlight keeps the original letters.
 - A shared `theme.css` sets the color, type, and controls. Light and dark follow the system, and a toggle remembers the choice. Inter is self-hosted. The page opens with a short landing section, then the search.
 - A second OCR pass reads light text on a saturated blue or green region, when that region is large enough to be a letter. A sideways photo with no EXIF tag is tried at 90° and 270°, and the fuller read is kept. A large photo whose first read is thin is tried once at 1600 pixels.

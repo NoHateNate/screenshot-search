@@ -99,6 +99,38 @@ test("accents fold so cafe matches café", () => {
   assert.match(marked(result).toLowerCase(), /caf/);
 });
 
+test("é, ñ, ç, ü, ã, and ß fold, and a close match still works", () => {
+  const cases = [
+    ["café", "cafe", "café"],
+    ["mañana", "manana", "mañana"],
+    ["garçon", "garcon", "garçon"],
+    ["über", "uber", "über"],
+    ["ação", "acao", "ação"],
+    ["straße", "strasse", "straße"],
+    ["STRASSE", "straße", "STRASSE"],
+  ];
+  for (const [text, query, mark] of cases) {
+    const result = hit(text, query);
+    assert.equal(result.matchQuality, "exact", `${query} in ${text}`);
+    assert.equal(result.edits, 0, text);
+    assert.equal(marked(result), mark);
+  }
+
+  const closeCafe = hit("Café mañana", "cafa");
+  assert.equal(closeCafe.matchQuality, "fuzzy");
+  assert.equal(closeCafe.edits, 1);
+  assert.match(marked(closeCafe), /Café/);
+
+  const closeStreet = hit("die Straße", "strase");
+  assert.equal(closeStreet.matchQuality, "fuzzy");
+  assert.equal(closeStreet.edits, 1);
+  assert.equal(marked(closeStreet), "Straße");
+
+  const wahl = hit("the logo was read as WAAL", "wahl");
+  assert.equal(wahl.matchQuality, "fuzzy");
+  assert.equal(wahl.edits, 1);
+});
+
 test("0 and O are treated as the same character", () => {
   assert.ok(hit("NOTE O", "note 0"));
   assert.ok(hit("code 0", "code O"));

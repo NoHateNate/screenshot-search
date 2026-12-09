@@ -53,12 +53,12 @@
         <li>
           <span class="step-num">2</span>
           <h3>Read the text here</h3>
-          <p>English words are read in this browser. You can watch the count and cancel.</p>
+          <p>Text is read in this browser, in the languages you choose. You can watch the count and cancel.</p>
         </li>
         <li>
           <span class="step-num">3</span>
           <h3>Search as you type</h3>
-          <p>Matching words are highlighted. A close spelling is labeled.</p>
+          <p>Matching words are highlighted. Accents are ignored. A close spelling is labeled.</p>
         </li>
       </ol>
       <p class="privacy-note">
@@ -100,7 +100,18 @@
         <button type="button" id="clear">Clear index</button>
       </div>
       <p class="hint" id="folder-hint">Choosing a whole folder needs Chrome or Edge. Every other browser can use Add files, or drop images here.</p>
-      <p class="hint">English text only. An index holds about 2,000 images. A word of four letters or more can be off by one character. Only a small thumbnail and the text are saved in this browser.</p>
+      <fieldset class="lang-picker" id="lang-picker" aria-describedby="lang-hint">
+        <legend>Languages to read</legend>
+        <div class="lang-options">
+          <label><input type="checkbox" name="ocr-lang" value="eng" checked> English</label>
+          <label><input type="checkbox" name="ocr-lang" value="spa"> Spanish</label>
+          <label><input type="checkbox" name="ocr-lang" value="fra"> French</label>
+          <label><input type="checkbox" name="ocr-lang" value="por"> Portuguese</label>
+          <label><input type="checkbox" name="ocr-lang" value="deu"> German</label>
+        </div>
+      </fieldset>
+      <p class="hint" id="lang-hint">Reading English. Spanish, French, Portuguese, and German stay unloaded until you check them. A language file downloads from this site the first time you index with it on, then stays available offline.</p>
+      <p class="hint">An index holds about 2,000 images. A word of four letters or more can be off by one character, and accents are ignored, so cafe finds café. Only a small thumbnail and the text are saved in this browser.</p>
 
       <div id="drop" class="drop" tabindex="0" role="button" aria-label="Drop images here, or press Enter to choose files">
         <p>Drop images here</p>

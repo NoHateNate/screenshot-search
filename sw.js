@@ -1,6 +1,8 @@
-// Precaches the app shell, including the local OCR files, so the page opens offline
-// after the first visit. Bump CACHE when the precache list or a cached file changes.
-const CACHE = "screenshot-search-v4";
+// Precaches the app shell, including the English OCR files, so the page opens
+// offline after the first visit. Spanish, French, Portuguese, and German are
+// not in this list. The fetch handler below caches a language pack after the
+// page has downloaded it. Bump CACHE when the precache list or a cached file changes.
+const CACHE = "screenshot-search-v5";
 
 const SHELL = [
   "./",
@@ -13,6 +15,7 @@ const SHELL = [
   "./files.js",
   "./db.js",
   "./ocr.js",
+  "./languages.js",
   "./preprocess.js",
   "./favicon.svg",
   "./logo.svg",

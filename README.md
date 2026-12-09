@@ -19,10 +19,10 @@ https://nohatenate.github.io/screenshot-search/
 ## What it does
 
 - Choose a folder of screenshots, or add images, or drop them on the page.
-- Reads the English text with Tesseract in a Web Worker, so the page stays usable.
+- Reads text with Tesseract in a Web Worker, so the page stays usable. English is on by default. Spanish, French, Portuguese, and German load only if you turn them on.
 - Shows progress as a count of images done, an estimate of the time left, and a cancel button.
 - Saves the text and a small thumbnail in this browser. A later visit OCRs only files that are new, changed, or were read by an older version of the reader.
-- Search is instant as you type. Every word has to match, and case does not matter, including text already saved in this browser. A few common OCR mix-ups are ignored. A word of 4 or more letters can also be off by one inserted, deleted, or replaced character (two, once the word has 8 letters). Exact matches are listed first. A close match is labeled.
+- Search is instant as you type. Every word has to match. Case and accents do not matter, including text already saved in this browser, so cafe finds café, manana finds mañana, and strasse finds Straße. A few common OCR mix-ups are ignored. A word of 4 or more letters can also be off by one inserted, deleted, or replaced character (two, once the word has 8 letters). Exact matches are listed first. A close match is labeled.
 - Results are a thumbnail grid. The matching words are highlighted. Click a result to open the full image from this session.
 
 `samples/` has a few generated images of text, for trying the page. They are not real screenshots.
@@ -31,7 +31,7 @@ https://nohatenate.github.io/screenshot-search/
 
 The folder button uses the File System Access API (`showDirectoryPicker`) and walks subfolders for png, jpg, jpeg, and webp files. Other browsers get a multi-file picker and drag-and-drop, including a dropped folder where the browser allows it.
 
-OCR uses vendored [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0, English, in its Web Worker. On a machine with at least four cores the page uses two workers. Images are scaled so the long side is at most 1280 pixels before they are read. The language data is the fast English model, which is quicker and less accurate than Tesseract's best model.
+OCR uses vendored [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 in its Web Worker. On a machine with at least four cores the page uses two workers. Images are scaled so the long side is at most 1280 pixels before they are read. The language data is the fast model (`tessdata_fast` 4.0.0), which is quicker and less accurate than Tesseract's best model. English is the default. The language checkboxes are stored in `localStorage` under `screenshot-search-ocr-languages` (a JSON array of codes, such as `["eng","spa"]`). Checked languages are combined for OCR, for example `eng+spa`. The page does not download Spanish, French, Portuguese, or German until you turn one on. An index already saved in this browser stays searchable. Choosing the folder again re-reads a file when its language set changed. A row with no saved language was read as English.
 
 A normal screenshot is read once. Another read is added only when the first one looks thin, or when the picture has a real patch of light text on a saturated color (a blue or green button, a chat bubble):
 
@@ -41,7 +41,7 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the OCR files, under the name `screenshot-search-v4`. After the first visit the page opens offline. Bump that name in `sw.js` if those files change.
+A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v5`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
 
 ## Browser support
 
@@ -53,7 +53,7 @@ The page needs JavaScript. Open it from a web server. A `file://` URL blocks the
 
 - One index holds about 2,000 images. Extra files are left out, and the page says so.
 - A single image over 40 MB is skipped.
-- OCR is English only.
+- English is read unless you turn on Spanish, French, Portuguese, or German. Those files stay in this repo and download the first time you index with them on. An index already in this browser keeps working. Choose the same folder again to re-read it in the new languages.
 - The fast model misreads some text. Search treats `0`/`O`, `1`/`l`/`I`, `5`/`S`, `2`/`Z`, `8`/`B`, `6`/`G`, and `rn`/`m` (on longer words) as the same, and those swaps do not use up the edit budget. A close match is a whole word, so a 4-letter query can hit a lot of near words. Exact matches still match inside a longer word.
 - White text on a saturated blue or green region is read in a second pass when that region is big enough to be a letter, not just a link. Light text on a dark neutral bar can still be missed. The sample header "Lantern notes" is an example.
 - An index made before this reader still searches. Choose the same folder again to re-read the files. The page says so.
@@ -76,7 +76,7 @@ Open http://localhost:8080
 node --test
 ```
 
-The tests cover search, close matches, the OCR-tolerant matching, highlighting, the image steps that do not need a browser (the light-on-color mask and rotation), and which files are new or changed.
+The tests cover search, accent folding, close matches, the OCR-tolerant matching, highlighting, which languages are saved, the image steps that do not need a browser (the light-on-color mask and rotation), and which files are new or changed.
 
 ## Benchmark
 
@@ -120,6 +120,19 @@ The hard set is one image at a time, so the times below are not split across two
 
 Searching `wahl` still finds a row whose text says `WAAL`, and `bluuebird` finds `bluebird`, because those are close matches. They sort below an exact hit. A search of 2,000 short screenshots for one of those typos stayed under half a second in `node --test` on this machine.
 
+English compared with English plus Spanish, measured on 9 December 2026 on that same machine. Six synthetic 1280×720 screenshots, 2 workers, two runs back to back. The benchmark page was opened as `benchmark/index.html?auto=1&n=6` and then with `&lang=eng,spa`. Per-image time is how long each `recognize` call took. The samples have no saturated color, so each image stays on one pass.
+
+| | Run | English | English + Spanish |
+| --- | --- | --- | --- |
+| Model load | 1 | 198 ms | 250 ms |
+| Model load | 2 | 197 ms | 261 ms |
+| Mean time per image | 1 | 147 ms | 144 ms |
+| Mean time per image | 2 | 154 ms | 152 ms |
+| Wall clock for 6 images | 1 | 471 ms | 434 ms |
+| Wall clock for 6 images | 2 | 497 ms | 484 ms |
+
+Individual images took from about 100 ms to about 215 ms in every run. The per-image means for the two language sets sit inside that spread, so these runs did not show a slower read when Spanish was added. Loading both models took about 60 ms longer. The body of the first sample was read either way. The light-on-dark header, "Lantern notes", was missed, as before.
+
 ## Dependencies
 
 No package is installed to run or test the app. Tests use Node's built-in test runner. The OCR files under `vendor/` are the only third-party code, and they are loaded from this repo, not from a CDN. The recall work did not add a dependency.
@@ -128,7 +141,7 @@ No package is installed to run or test the app. Tests use Node's built-in test r
 | --- | --- | --- |
 | tesseract.js | 7.0.0 | Apache-2.0 |
 | tesseract.js-core (three LSTM builds) | 7.0.0 | Apache-2.0 |
-| English traineddata, Tesseract tessdata_fast | 4.0.0 fast | Apache-2.0 |
+| English, Spanish, French, Portuguese, and German traineddata, Tesseract tessdata_fast | 4.0.0 fast | Apache-2.0 |
 
 Bundled inside the tesseract.js 7.0.0 browser build:
 
@@ -143,7 +156,17 @@ Bundled inside the tesseract.js 7.0.0 browser build:
 | buffer polyfill | as shipped in that build | MIT |
 | ieee754 | as shipped in that build | BSD-3-Clause |
 
-The vendored OCR files are about 13.2 MB together (13,860,523 bytes for the scripts, core builds, and language data). With the license texts, `vendor/` is 13,896,817 bytes. See [vendor/README.md](vendor/README.md).
+The vendored OCR files are about 16.7 MB together (17,470,950 bytes for the scripts, core builds, and language data). With the license texts, `vendor/` is 17,507,244 bytes. The language files, gzip bytes:
+
+| File | Bytes |
+| --- | ---: |
+| `eng.traineddata.gz` | 1,984,273 |
+| `spa.traineddata.gz` | 1,137,561 |
+| `fra.traineddata.gz` | 609,363 |
+| `por.traineddata.gz` | 1,009,185 |
+| `deu.traineddata.gz` | 854,318 |
+
+Spanish, French, Portuguese, and German add 3,610,427 bytes. See [vendor/README.md](vendor/README.md) for the license and the uncompressed sizes.
 
 ## Theme
 
