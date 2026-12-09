@@ -1,10 +1,13 @@
-// English OCR through tesseract.js. Recognition runs in that library's Web Worker.
+// OCR through tesseract.js. Recognition runs in that library's Web Worker.
+// langs is a code or a "+"-joined list, for example "eng" or "eng+spa".
+// The worker loads only those language files, from vendor/tessdata/.
 // A second worker is used on machines with at least four cores so a long index
 // does not sit on a single core. Image bytes are scaled down before recognition.
 // Extra passes run only when the first read is thin or the picture has light
 // text on a saturated region. A normal screenshot stays on the single pass.
 
 import Tesseract from "./vendor/tesseract/tesseract.esm.min.js";
+import { languageString } from "./languages.js";
 import {
   LARGE_OCR_EDGE,
   extraReadIsUseful,
@@ -80,14 +83,15 @@ async function readCanvas(worker, canvas, psm) {
   return { text, confidence: safeConfidence, quality: readQuality(text, safeConfidence) };
 }
 
-export function createOcrEngine() {
+export function createOcrEngine(langs = "eng") {
+  const language = languageString(langs);
   let worker = null;
   let generation = 0;
 
   async function engine() {
     if (worker) return worker;
     const token = generation;
-    const created = await Tesseract.createWorker("eng", 1, WORKER_OPTIONS);
+    const created = await Tesseract.createWorker(language, 1, WORKER_OPTIONS);
     if (token !== generation) {
       await created.terminate().catch(() => {});
       throw new Error("cancelled");
@@ -197,8 +201,9 @@ export function createOcrEngine() {
   };
 }
 
-export function createOcrPool(size = defaultPoolSize()) {
-  const engines = Array.from({ length: Math.max(1, size) }, () => createOcrEngine());
+export function createOcrPool(size = defaultPoolSize(), langs = "eng") {
+  const language = languageString(langs);
+  const engines = Array.from({ length: Math.max(1, size) }, () => createOcrEngine(language));
   const tails = engines.map(() => Promise.resolve());
   let next = 0;
 

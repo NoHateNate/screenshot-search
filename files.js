@@ -25,12 +25,32 @@ export function isImageName(name) {
   return IMAGE_EXTENSIONS.has(base.slice(dot + 1).toLowerCase());
 }
 
-// A saved row needs reading again when it is new, failed last time, or its
-// size or lastModified changed. The path is compared by the caller.
-export function needsOcr(file, previous) {
+// A row saved before language choice existed was read as English.
+export function savedLanguageString(previous) {
+  const raw = previous && typeof previous.ocrLangs === "string" ? previous.ocrLangs.trim() : "";
+  return raw || "eng";
+}
+
+// A saved row needs reading again when it is new, failed last time, its size
+// or lastModified changed, or it was read with a different language set.
+// The path is compared by the caller. langs defaults to English so an older
+// index is left alone until the user turns another language on.
+export function needsOcr(file, previous, langs = "eng") {
   if (!previous || previous.error) return true;
   if ((previous.ocrVersion || 1) !== OCR_VERSION) return true;
+  if (savedLanguageString(previous) !== langs) return true;
   return previous.size !== file.size || previous.lastModified !== file.lastModified;
+}
+
+export function readerRefreshReason(records, langs = "eng") {
+  let version = false;
+  let language = false;
+  for (const row of records || []) {
+    if (!row || row.error) continue;
+    if ((row.ocrVersion || 1) < OCR_VERSION) version = true;
+    if (savedLanguageString(row) !== langs) language = true;
+  }
+  return { version, language };
 }
 
 export function dedupeByPath(files) {
@@ -46,7 +66,7 @@ export function dedupeByPath(files) {
 // Merge files into an existing index. Unchanged rows are skipped. New rows
 // stop at max so one index stays near MAX_IMAGES. Later paths are the ones
 // left out, because the list is sorted by path first.
-export function planUpdate(files, indexed = [], max = MAX_IMAGES) {
+export function planUpdate(files, indexed = [], max = MAX_IMAGES, langs = "eng") {
   const incoming = dedupeByPath(files).sort((a, b) =>
     a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
   );
@@ -73,7 +93,7 @@ export function planUpdate(files, indexed = [], max = MAX_IMAGES) {
       ocr.push(file);
       continue;
     }
-    if (needsOcr(file, previous)) ocr.push(file);
+    if (needsOcr(file, previous, langs)) ocr.push(file);
     else unchanged.push(file);
   }
 

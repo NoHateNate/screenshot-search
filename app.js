@@ -8,7 +8,16 @@ import {
   isImageName,
   normalizePath,
   planUpdate,
+  readerRefreshReason,
 } from "./files.js";
+import {
+  languageHint,
+  languageList,
+  languageString,
+  normalizeLanguages,
+  readStoredLanguages,
+  writeStoredLanguages,
+} from "./languages.js";
 import { createOcrPool, makeThumbnail } from "./ocr.js";
 import { searchScreenshots } from "./search.js";
 
@@ -36,6 +45,9 @@ const viewerTitle = document.querySelector("#viewer-title");
 const viewerText = document.querySelector("#viewer-text");
 const viewerNote = document.querySelector("#viewer-note");
 const viewerClose = document.querySelector("#viewer-close");
+const langPicker = document.querySelector("#lang-picker");
+const langHint = document.querySelector("#lang-hint");
+const langInputs = [...langPicker.querySelectorAll('input[name="ocr-lang"]')];
 
 const folderSupported = typeof window.showDirectoryPicker === "function";
 
@@ -45,15 +57,54 @@ let query = "";
 let busy = false;
 let thumbnailUrls = [];
 let viewerUrl = "";
+let noticeKind = "";
+let selectedLangs = ["eng"];
+try {
+  selectedLangs = readStoredLanguages(localStorage);
+} catch {
+  selectedLangs = ["eng"];
+}
 
 function announce(message) {
   liveEl.textContent = "";
   liveEl.textContent = message;
 }
 
-function setNotice(message) {
+function setNotice(message, kind = "") {
+  noticeKind = message ? kind : "";
   noticeEl.hidden = !message;
   noticeEl.textContent = message || "";
+}
+
+function refreshMessage(rows, langs) {
+  const reason = readerRefreshReason(rows, langs);
+  if (reason.version && reason.language) {
+    return "Saved text was read by an older version of the reader, with a different set of languages. Choose the same folder again to re-read the images. Search still works on what is already saved.";
+  }
+  if (reason.version) {
+    return "Saved text was read by an older version of the reader. Choose the same folder again to re-read the images. Search still works on what is already saved.";
+  }
+  if (reason.language) {
+    return "Saved text was read with a different set of languages. Choose the same folder again to re-read the images. Search still works on what is already saved.";
+  }
+  return "";
+}
+
+function applyLanguageSelection(codes, store) {
+  selectedLangs = normalizeLanguages(codes);
+  if (store) {
+    try {
+      selectedLangs = writeStoredLanguages(localStorage, selectedLangs);
+    } catch {
+      // The choice still applies for this visit when storage is blocked.
+    }
+  }
+  for (const input of langInputs) input.checked = selectedLangs.includes(input.value);
+  langHint.textContent = languageHint(selectedLangs);
+  if (!busy && (noticeKind === "" || noticeKind === "stale")) {
+    const message = refreshMessage(records, languageString(selectedLangs));
+    setNotice(message, message ? "stale" : "");
+  }
 }
 
 function plural(count, singular, pluralWord) {
@@ -69,6 +120,7 @@ function setBusy(on) {
   busy = on;
   chooseFolderButton.disabled = on || !folderSupported;
   fileInput.disabled = on;
+  langPicker.disabled = on;
   clearButton.disabled = on || records.length === 0;
   cancelButton.disabled = !on;
   progressSection.hidden = !on;
@@ -258,7 +310,7 @@ function showProgress(done, total, label) {
   document.title = `${label} · Screenshot search`;
 }
 
-async function readOne(pool, item, isCancelled) {
+async function readOne(pool, item, isCancelled, langs) {
   if (isCancelled()) return false;
   const record = {
     path: item.path,
@@ -271,6 +323,7 @@ async function readOne(pool, item, isCancelled) {
     height: 0,
     error: null,
     ocrVersion: OCR_VERSION,
+    ocrLangs: langs,
     indexedAt: Date.now(),
   };
   if (item.handle) record.handle = item.handle;
@@ -326,7 +379,8 @@ async function indexEntries(entries) {
     return;
   }
 
-  const plan = planUpdate(images, records);
+  const langs = languageString(selectedLangs);
+  const plan = planUpdate(images, records, MAX_IMAGES, langs);
   for (const image of images) rememberFile(image.path, image.file);
 
   const notes = [];
@@ -338,9 +392,14 @@ async function indexEntries(entries) {
   if (oversized > 0) {
     notes.push(`${plural(oversized, "image was", "images were")} skipped because they are over 40 MB.`);
   }
-  setNotice(notes.join(" "));
+  if (notes.length) setNotice(notes.join(" "), "info");
+  else setNotice("");
 
   if (plan.ocr.length === 0) {
+    if (!notes.length) {
+      const stale = refreshMessage(records, langs);
+      if (stale) setNotice(stale, "stale");
+    }
     announce(
       notes[0]
         || (plan.unchanged.length ? "Those images are already indexed." : "Nothing new to read."),
@@ -349,7 +408,7 @@ async function indexEntries(entries) {
     return;
   }
 
-  const pool = createOcrPool();
+  const pool = createOcrPool(undefined, langs);
   let cancelled = false;
   const onCancel = () => {
     cancelled = true;
@@ -359,7 +418,7 @@ async function indexEntries(entries) {
   };
   cancelButton.addEventListener("click", onCancel);
   setBusy(true);
-  showProgress(0, plan.ocr.length, "Loading the text reader…");
+  showProgress(0, plan.ocr.length, `Loading ${languageList(langs)}…`);
 
   const started = performance.now();
   let done = 0;
@@ -373,7 +432,7 @@ async function indexEntries(entries) {
         const index = cursor;
         cursor += 1;
         if (index >= plan.ocr.length) return;
-        const saved = await readOne(pool, plan.ocr[index], () => cancelled);
+        const saved = await readOne(pool, plan.ocr[index], () => cancelled, langs);
         if (!saved || cancelled) return;
         done += 1;
         if (records.find((row) => row.path === plan.ocr[index].path)?.error) failed += 1;
@@ -390,15 +449,19 @@ async function indexEntries(entries) {
     await Promise.all(Array.from({ length: pool.size }, () => takeNext()));
   } catch (error) {
     if (!cancelled && done === 0) {
-      setNotice("Couldn't start the text reader. Serve this folder from a local web server, not a file:// link.");
+      setNotice("Couldn't start the text reader. Serve this folder from a local web server, not a file:// link.", "error");
       announce("Couldn't start the text reader.");
     } else if (!cancelled) {
-      setNotice(error?.message || "Indexing stopped because of an error.");
+      setNotice(error?.message || "Indexing stopped because of an error.", "error");
     }
   } finally {
     cancelButton.removeEventListener("click", onCancel);
     await pool.terminate();
     setBusy(false);
+    if (noticeKind === "") {
+      const stale = refreshMessage(records, langs);
+      if (stale) setNotice(stale, "stale");
+    }
     render();
     if (cancelled) {
       announce(`Stopped after ${done} of ${plan.ocr.length}.`);
@@ -585,6 +648,12 @@ document.addEventListener("drop", async (event) => {
   await indexEntries(entries);
 });
 
+langPicker.addEventListener("change", () => {
+  if (busy) return;
+  const picked = langInputs.filter((input) => input.checked).map((input) => input.value);
+  applyLanguageSelection(picked, true);
+});
+
 viewerClose.addEventListener("click", () => viewer.close());
 viewer.addEventListener("close", () => {
   if (viewerUrl) URL.revokeObjectURL(viewerUrl);
@@ -595,16 +664,11 @@ viewer.addEventListener("close", () => {
 try {
   records = await readAll();
   records.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const stale = records.some((row) => !row.error && (row.ocrVersion || 1) < OCR_VERSION);
-  if (stale) {
-    setNotice(
-      "Saved text was read by an older version of the reader. Choose the same folder again to re-read the images. Search still works on what is already saved.",
-    );
-  }
 } catch {
   records = [];
-  setNotice("This browser blocked local storage, so the index can't be saved.");
+  setNotice("This browser blocked local storage, so the index can't be saved.", "error");
 }
+applyLanguageSelection(selectedLangs);
 render();
 
 if ("serviceWorker" in navigator) {

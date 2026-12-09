@@ -10,6 +10,8 @@ import {
   needsOcr,
   normalizePath,
   planUpdate,
+  readerRefreshReason,
+  savedLanguageString,
 } from "./files.js";
 
 test("image names are png, jpg, jpeg, and webp, and hidden files are skipped", () => {
@@ -116,6 +118,39 @@ test("a full index still refreshes a file already in it", () => {
   );
   assert.deepEqual(plan.ocr.map((file) => file.path), ["kept.png"]);
   assert.equal(plan.omitted, 1);
+});
+
+test("an English index stays put until another language is selected", () => {
+  const file = { path: "notes.png", size: 10, lastModified: 1 };
+  const saved = { path: "notes.png", size: 10, lastModified: 1, ocrVersion: OCR_VERSION };
+  assert.equal(savedLanguageString(saved), "eng");
+  assert.equal(savedLanguageString({ ocrLangs: "eng+spa" }), "eng+spa");
+  assert.equal(needsOcr(file, saved), false);
+  assert.equal(needsOcr(file, saved, "eng"), false);
+  assert.equal(needsOcr(file, { ...saved, ocrLangs: "eng" }, "eng"), false);
+  assert.equal(needsOcr(file, saved, "eng+spa"), true);
+  assert.equal(needsOcr(file, { ...saved, ocrLangs: "eng+spa" }, "eng+spa"), false);
+  assert.equal(needsOcr(file, { ...saved, ocrLangs: "eng+spa" }, "eng"), true);
+
+  const indexed = [
+    saved,
+    { path: "already.png", size: 8, lastModified: 2, ocrVersion: OCR_VERSION, ocrLangs: "eng+spa" },
+  ];
+  const files = indexed.map(({ path, size, lastModified }) => ({ path, size, lastModified }));
+  const englishOnly = planUpdate([file], [saved]);
+  assert.deepEqual(englishOnly.ocr, []);
+  const backToEnglish = planUpdate(files, indexed);
+  assert.deepEqual(backToEnglish.ocr.map((row) => row.path), ["already.png"]);
+  assert.deepEqual(backToEnglish.unchanged.map((row) => row.path), ["notes.png"]);
+  const spanish = planUpdate(files, indexed, MAX_IMAGES, "eng+spa");
+  assert.deepEqual(spanish.ocr.map((row) => row.path), ["notes.png"]);
+  assert.deepEqual(spanish.unchanged.map((row) => row.path), ["already.png"]);
+  assert.deepEqual(readerRefreshReason(indexed, "eng"), { version: false, language: true });
+  assert.deepEqual(readerRefreshReason([saved], "eng"), { version: false, language: false });
+  assert.deepEqual(readerRefreshReason([{ ocrVersion: 1, ocrLangs: "eng" }], "eng+spa"), {
+    version: true,
+    language: true,
+  });
 });
 
 test("rescan of an unchanged folder does no OCR", () => {

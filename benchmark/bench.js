@@ -1,4 +1,5 @@
-import { OCR_MAX_EDGE, createOcrPool, defaultPoolSize } from "../ocr.js";
+import { languageString } from "../languages.js";
+import { OCR_MAX_EDGE, createOcrPool } from "../ocr.js";
 
 const PAGES = [
   ["Lantern notes", "Ship the export button", "Review is blocked on tests", "Stand-up at 9:30"],
@@ -65,8 +66,10 @@ async function run() {
   button.disabled = true;
   output.textContent = "Running…";
   const count = sampleCount();
-  const pool = createOcrPool();
+  const langs = languageString(new URLSearchParams(location.search).get("lang") || "eng");
+  const pool = createOcrPool(undefined, langs);
   const report = {
+    langs,
     sampleCount: count,
     imageWidth: 1280,
     imageHeight: 720,

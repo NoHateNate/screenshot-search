@@ -1,7 +1,8 @@
 // Search extracted screenshot text.
-// Every word must match. Case, punctuation, and a few common OCR mix-ups are ignored.
-// Case is folded when comparing, not when a row is saved, so an index already in
-// the browser still matches. The highlight keeps the original letters.
+// Every word must match. Case, accents, punctuation, and a few common OCR mix-ups
+// are ignored. é, ñ, ç, ü, and ã lose their marks. ß folds to ss, so strasse
+// matches Straße. Folding happens when comparing, not when a row is saved, so an
+// index already in the browser still matches. The highlight keeps the original letters.
 // A query word of 4 or more letters may also be one edit off (two edits at 8+).
 // Those hits sort after exact matches. Fuzzy compares whole words, after the
 // exact scan, so a short word can still match inside a longer one.
