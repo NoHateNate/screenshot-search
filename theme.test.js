@@ -107,7 +107,7 @@ test("theme.css stays free of screenshot-search layout", () => {
 
 test("the service worker caches the theme assets", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "screenshot-search-v3"/);
+  assert.match(sw, /const CACHE = "screenshot-search-v4"/);
   const files = [
     "theme.css",
     "theme.js",

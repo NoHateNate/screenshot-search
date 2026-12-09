@@ -1,5 +1,7 @@
 // Search extracted screenshot text.
 // Every word must match. Case, punctuation, and a few common OCR mix-ups are ignored.
+// Case is folded when comparing, not when a row is saved, so an index already in
+// the browser still matches. The highlight keeps the original letters.
 // A query word of 4 or more letters may also be one edit off (two edits at 8+).
 // Those hits sort after exact matches. Fuzzy compares whole words, after the
 // exact scan, so a short word can still match inside a longer one.
@@ -50,9 +52,52 @@ export function editBudget(word) {
   return 0;
 }
 
-export function canonWord(word) {
+// Locale-invariant case fold of one code point. toLocaleLowerCase() follows the
+// phone language, and in Turkish it maps I to ı, which the a-z filter would
+// delete. ASCII A-Z is mapped by code point so a capital still matches when
+// case conversion leaves it unchanged. ß folds to ss. Marks come off after that.
+function foldCodePoint(ch) {
+  if (ch === "|") return "i";
+  const cp = ch.codePointAt(0);
+  if (cp >= 0x41 && cp <= 0x5a) return String.fromCharCode(cp + 32);
+  if ((cp >= 0x61 && cp <= 0x7a) || (cp >= 0x30 && cp <= 0x39)) return ch;
+  if (cp === 0x130) return "i";
+  let text = ch.normalize("NFKD").toLowerCase();
   let out = "";
-  for (let i = 0; i < word.length; i += 1) out += CANON[word[i]] || word[i];
+  for (const c of text) {
+    const code = c.charCodeAt(0);
+    if (code >= 0x41 && code <= 0x5a) out += String.fromCharCode(code + 32);
+    else if (c === "ß") out += "ss";
+    else if (c === "ı") out += "i";
+    else out += c;
+  }
+  return out.replace(/\p{M}/gu, "");
+}
+
+function matchLetters(ch) {
+  const folded = foldCodePoint(ch);
+  let letters = "";
+  for (const c of folded) {
+    if ((c >= "a" && c <= "z") || (c >= "0" && c <= "9")) letters += c;
+  }
+  return letters;
+}
+
+function foldWord(word) {
+  let out = "";
+  for (let i = 0; i < word.length; ) {
+    const cp = word.codePointAt(i);
+    const raw = cp > 0xffff ? String.fromCodePoint(cp) : word[i];
+    out += matchLetters(raw);
+    i += raw.length;
+  }
+  return out;
+}
+
+export function canonWord(word) {
+  const folded = foldWord(typeof word === "string" ? word : "");
+  let out = "";
+  for (const ch of folded) out += CANON[ch] || ch;
   return out;
 }
 
@@ -107,15 +152,13 @@ export function analyze(text) {
   let started = false;
   let gap = false;
 
-  for (let i = 0; i < source.length; i += 1) {
-    const raw = source[i] === "|" ? "i" : source[i];
-    const folded = raw.normalize("NFKD").toLowerCase().replace(/\p{M}/gu, "");
-    let letters = "";
-    for (const ch of folded) {
-      if ((ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9")) letters += ch;
-    }
+  for (let i = 0; i < source.length; ) {
+    const cp = source.codePointAt(i);
+    const raw = cp > 0xffff ? String.fromCodePoint(cp) : source[i];
+    const letters = matchLetters(raw);
     if (!letters) {
       if (started) gap = true;
+      i += raw.length;
       continue;
     }
     if (gap) {
@@ -128,6 +171,7 @@ export function analyze(text) {
       norm += ch;
     }
     started = true;
+    i += raw.length;
   }
 
   return { source, norm, map };
@@ -184,7 +228,7 @@ function mergeRanges(ranges) {
 function rangesFor(prepared, words) {
   const collected = [];
   for (const word of words) {
-    const re = new RegExp(fuzzySource(word), "g");
+    const re = new RegExp(fuzzySource(word), "gi");
     let found = false;
     for (let match = re.exec(prepared.norm); match; match = re.exec(prepared.norm)) {
       found = true;
