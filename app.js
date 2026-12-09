@@ -535,13 +535,21 @@ clearButton.addEventListener("click", async () => {
   render();
 });
 
-queryInput.addEventListener("input", () => {
-  query = queryInput.value;
+function syncQuery() {
+  const next = queryInput.value;
+  if (next === query) return;
+  query = next;
   render();
-});
+}
+
+queryInput.addEventListener("input", syncQuery);
+queryInput.addEventListener("search", syncQuery);
+queryInput.addEventListener("change", syncQuery);
+queryInput.addEventListener("compositionend", syncQuery);
 
 document.querySelector("#search-form").addEventListener("submit", (event) => {
   event.preventDefault();
+  syncQuery();
 });
 
 document.addEventListener("keydown", (event) => {
