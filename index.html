@@ -4,71 +4,152 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Search your screenshots by the text in them. Runs in the browser. No account and no tracking.">
+  <meta name="description" content="Search your screenshots by the text in them. Runs entirely on your device. Nothing is uploaded, and there is no tracking.">
   <title>Screenshot search</title>
-  <meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#141311" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101218" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Screenshot search">
+  <meta property="og:description" content="Find a screenshot by the words in it. Runs entirely on your device: nothing is uploaded, no tracking.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://nohatenate.github.io/screenshot-search/">
+  <meta property="og:image" content="https://nohatenate.github.io/screenshot-search/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Screenshot search. Find a screenshot by the words in it. Runs on your device.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Screenshot search">
+  <meta name="twitter:description" content="Find a screenshot by the words in it. Runs entirely on your device: nothing is uploaded, no tracking.">
+  <meta name="twitter:image" content="https://nohatenate.github.io/screenshot-search/og.png">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main>
-    <header class="top">
-      <div>
-        <h1>Screenshot search</h1>
-        <p class="lede">Find a screenshot by the words in it.</p>
-      </div>
-      <p id="index-count">No screenshots indexed yet</p>
-    </header>
-
-    <form id="search-form" role="search">
-      <label for="query">Search the text in your screenshots</label>
-      <input id="query" name="query" type="search" autocomplete="off" spellcheck="false" placeholder="Words to find" enterkeyhint="search">
-    </form>
-    <p class="kbd-hint">Press <kbd>/</kbd> to search.</p>
-
-    <div class="actions">
-      <button type="button" id="choose-folder" class="primary" aria-describedby="folder-hint">Choose folder</button>
-      <label id="file-label" class="file-button">
-        Add files
-        <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple>
-      </label>
-      <button type="button" id="clear">Clear index</button>
+  <a class="skip-link" href="#app">Skip to search</a>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="#top">
+        <img src="logo.svg" width="32" height="32" alt="">
+        <span>Screenshot search</span>
+      </a>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Switch color theme"></button>
     </div>
-    <p class="hint" id="folder-hint">Choosing a whole folder needs Chrome or Edge. Every other browser can use Add files, or drop images here.</p>
-    <p class="hint">English text only. An index holds about 2,000 images. A word of four letters or more can be off by one character. Only a small thumbnail and the text are saved in this browser.</p>
+  </header>
 
-    <div id="drop" class="drop" tabindex="0" role="button" aria-label="Drop images here, or press Enter to choose files">
-      <p>Drop images here</p>
-    </div>
-
-    <section id="progress-section" class="progress" hidden>
-      <div
-        id="progress"
-        role="progressbar"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        aria-valuenow="0"
-        aria-labelledby="progress-label"
-      >
-        <div id="progress-bar"></div>
-      </div>
-      <p id="progress-label">Loading the text reader…</p>
-      <button type="button" id="cancel">Cancel</button>
+  <main class="page" id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">Find a screenshot by the words in it.</h1>
+      <h2 class="sr-only">How it works</h2>
+      <ol class="steps">
+        <li>
+          <span class="step-num">1</span>
+          <h3>Add your images</h3>
+          <p>Choose a folder, add files, or drop images on the page.</p>
+        </li>
+        <li>
+          <span class="step-num">2</span>
+          <h3>Read the text here</h3>
+          <p>English words are read in this browser. You can watch the count and cancel.</p>
+        </li>
+        <li>
+          <span class="step-num">3</span>
+          <h3>Search as you type</h3>
+          <p>Matching words are highlighted. A close spelling is labeled.</p>
+        </li>
+      </ol>
+      <p class="privacy-note">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 3.2 5 6v5.2c0 4.3 2.8 7.4 7 8.6 4.2-1.2 7-4.3 7-8.6V6l-7-2.8z"/>
+          <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9 12.1l2 2 4-4.2"/>
+        </svg>
+        <span><strong>Runs entirely on your device:</strong> nothing is uploaded, no tracking.</span>
+      </p>
+      <figure class="demo">
+        <img src="docs/demo.gif" width="1000" height="760" alt="Demo of indexing synthetic screenshots and searching them" decoding="async">
+        <figcaption>Indexing a few sample screenshots, then searching them.</figcaption>
+      </figure>
     </section>
 
-    <p id="notice" class="notice" hidden></p>
-    <p id="live" class="sr-only" aria-live="polite"></p>
-    <p id="result-count" class="result-count" aria-live="polite"></p>
-    <p id="empty" class="empty">Choose a folder of screenshots, or add images, to search the words in them.</p>
-    <ul id="results" class="grid"></ul>
+    <section id="app" class="app-panel" aria-labelledby="app-title">
+      <div class="app-head">
+        <h2 id="app-title"><label for="query">Search the text in your screenshots</label></h2>
+        <p id="index-count" class="count-pill">No screenshots indexed yet</p>
+      </div>
 
-    <footer class="privacy">
-      <p>Privacy: runs 100% in your browser. No account, no tracking, and your data never leaves your device. Anything saved is stored only in this browser.</p>
-    </footer>
+      <form id="search-form" role="search">
+        <div class="search-control">
+          <svg class="search-glyph" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.25" fill="none" stroke="currentColor" stroke-width="2"/>
+            <path d="M15.2 15.2 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <input id="query" name="query" type="search" autocomplete="off" spellcheck="false" placeholder="Words to find" enterkeyhint="search">
+        </div>
+      </form>
+      <p class="kbd-hint hint">Press <kbd>/</kbd> to search.</p>
+
+      <div class="actions">
+        <button type="button" id="choose-folder" class="primary" aria-describedby="folder-hint">Choose folder</button>
+        <label id="file-label" class="file-button">
+          Add files
+          <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple>
+        </label>
+        <button type="button" id="clear">Clear index</button>
+      </div>
+      <p class="hint" id="folder-hint">Choosing a whole folder needs Chrome or Edge. Every other browser can use Add files, or drop images here.</p>
+      <p class="hint">English text only. An index holds about 2,000 images. A word of four letters or more can be off by one character. Only a small thumbnail and the text are saved in this browser.</p>
+
+      <div id="drop" class="drop" tabindex="0" role="button" aria-label="Drop images here, or press Enter to choose files">
+        <p>Drop images here</p>
+      </div>
+
+      <section id="progress-section" class="progress" hidden>
+        <div class="progress-top">
+          <p id="progress-label">Loading the text reader…</p>
+          <button type="button" id="cancel">Cancel</button>
+        </div>
+        <div
+          id="progress"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-labelledby="progress-label"
+        >
+          <div id="progress-bar"></div>
+        </div>
+      </section>
+
+      <p id="notice" class="notice" hidden></p>
+      <p id="live" class="sr-only" aria-live="polite"></p>
+      <p id="result-count" class="result-count" aria-live="polite"></p>
+      <div id="empty" class="empty" data-state="start">
+        <div class="empty-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="32" height="32">
+            <rect x="3" y="4" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M6.2 8.2h10M6.2 11.4h6.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="20.2" cy="20.2" r="4.4" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M23.5 23.5 28 28" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <p id="empty-message">Choose a folder of screenshots, or add images, to search the words in them.</p>
+      </div>
+      <ul id="results" class="grid"></ul>
+    </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <p>Saved text and thumbnails stay in this browser.</p>
+      <nav aria-label="Project">
+        <a href="https://github.com/NoHateNate/screenshot-search">Source code</a>
+        <a href="https://github.com/sponsors/NoHateNate">GitHub Sponsors</a>
+      </nav>
+    </div>
+  </footer>
 
   <dialog id="viewer" aria-labelledby="viewer-title">
     <div class="viewer-bar">
