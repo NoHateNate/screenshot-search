@@ -41,7 +41,7 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the OCR files, under the name `screenshot-search-v2`. After the first visit the page opens offline. Bump that name in `sw.js` if those files change.
+A service worker caches the app shell, including the OCR files, under the name `screenshot-search-v3`. After the first visit the page opens offline. Bump that name in `sw.js` if those files change.
 
 ## Browser support
 
@@ -144,6 +144,22 @@ Bundled inside the tesseract.js 7.0.0 browser build:
 | ieee754 | as shipped in that build | BSD-3-Clause |
 
 The vendored OCR files are about 13.2 MB together (13,860,523 bytes for the scripts, core builds, and language data). With the license texts, `vendor/` is 13,896,817 bytes. See [vendor/README.md](vendor/README.md).
+
+## Theme
+
+`theme.css` is the shared look for these small tools. Copy `theme.css`, `theme.js`, and the `fonts/` folder into another repo and link the stylesheet and script from the page. Keep each tool's layout in its own stylesheet. `theme.css` has no screenshot-search rules, so the same file can be dropped in unchanged.
+
+The theme follows `prefers-color-scheme`. A button with `data-theme-toggle` switches light and dark and stores the choice in `localStorage` under the key `theme`. On one GitHub Pages site the tools share that key, so the choice carries from one tool to the next. With no saved choice, the page follows the system.
+
+Tokens, set on `:root` and overridden for dark:
+
+- Color: `--color-bg`, `--color-surface`, `--color-ink`, `--color-muted`, `--color-line`, `--color-accent`, `--color-accent-hover`, `--color-on-accent`, `--color-accent-soft`, `--color-danger`, `--color-danger-soft`, `--color-badge-bg`, `--color-badge-ink`, `--color-focus`, `--color-overlay`
+- Space: `--space-1` through `--space-8`
+- Radius: `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`, `--radius-pill`
+- Shadow: `--shadow-sm`, `--shadow-md`, `--shadow-lg`
+- Type: `--font-sans`, `--text-xs` through `--text-3xl`, `--leading-tight`, `--leading-snug`, `--leading-body`, `--weight-regular`, `--weight-medium`, `--weight-semibold`
+
+Inter is a Latin subset of Inter 4.1, self-hosted as `fonts/inter-latin.woff2` with `font-display: swap` and a system-font fallback. The SIL Open Font License is in [fonts/OFL.txt](fonts/OFL.txt). The upstream license does not reserve the font name.
 
 ## License
 

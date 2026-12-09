@@ -28,6 +28,7 @@ const liveEl = document.querySelector("#live");
 const countEl = document.querySelector("#index-count");
 const resultCountEl = document.querySelector("#result-count");
 const emptyEl = document.querySelector("#empty");
+const emptyMessage = document.querySelector("#empty-message");
 const resultsEl = document.querySelector("#results");
 const viewer = document.querySelector("#viewer");
 const viewerImg = document.querySelector("#viewer-img");
@@ -71,6 +72,7 @@ function setBusy(on) {
   clearButton.disabled = on || records.length === 0;
   cancelButton.disabled = !on;
   progressSection.hidden = !on;
+  if (on) emptyEl.hidden = true;
   if (!on) document.title = "Screenshot search";
 }
 
@@ -121,7 +123,9 @@ function render() {
   resultsEl.replaceChildren();
   if (hits.length === 0) {
     emptyEl.hidden = busy;
-    emptyEl.textContent = records.length === 0
+    const starting = records.length === 0;
+    emptyEl.dataset.state = starting ? "start" : "none";
+    emptyMessage.textContent = starting
       ? "Choose a folder of screenshots, or add images, to search the words in them."
       : `No screenshots match “${trimmed}”.`;
     return;
@@ -169,21 +173,21 @@ function renderCard(hit) {
   button.append(name);
 
   if (segments.length > 0) {
-    const snippet = document.createElement("p");
+    const snippet = document.createElement("span");
     snippet.className = "snippet";
     fillSegments(snippet, segments);
     button.append(snippet);
   }
 
   if (hit.matchQuality === "fuzzy") {
-    const note = document.createElement("p");
+    const note = document.createElement("span");
     note.className = "close-match";
     note.textContent = "Close match";
     button.append(note);
   }
 
   if (item.error) {
-    const error = document.createElement("p");
+    const error = document.createElement("span");
     error.className = "error-line";
     error.textContent = item.error;
     button.append(error);
