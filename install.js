@@ -1,9 +1,16 @@
 // Desktop install. The button calls beforeinstallprompt when the browser
-// saved one. Otherwise it shows how to install from Edge's own UI.
+// saved one. Otherwise it shows how to install from the browser's own menu.
 // The button stays hidden when the app is already running in its own window.
 
 export const INSTALL_INSTRUCTIONS =
-  "In Edge, use the App available icon in the address bar, or open the Settings menu and choose Apps, then Install.";
+  "No install prompt came from this browser. In Chrome or Edge, use the install icon in the address bar, or open the browser menu and look under Apps or Save and share for Install. In Safari, choose File, then Add to Dock. In Firefox, use the Firefox add-on instead.";
+
+// The Android app adds this to its user agent. The download section is hidden there.
+export const APP_USER_AGENT_MARK = "ScreenshotSearchApp";
+
+export function isAndroidApp(userAgent) {
+  return String(userAgent || "").includes(APP_USER_AGENT_MARK);
+}
 
 export function isInstalledDisplay(displayMode, iosStandalone = false) {
   if (iosStandalone === true) return true;

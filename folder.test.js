@@ -358,7 +358,7 @@ test("the page can pick a folder, rescan it, and still add or drop files", () =>
   assert.match(app, /readingProgressLabel/);
   assert.match(app, /webkitGetAsEntry/);
   assert.match(app, /entriesFromFileList/);
-  assert.match(sw, /const CACHE = "screenshot-search-v6"/);
+  assert.match(sw, /const CACHE = "screenshot-search-v7"/);
   assert.match(sw, /\.\/folder\.js/);
   const shell = sw.slice(sw.indexOf("const SHELL"), sw.indexOf("self.addEventListener"));
   assert.match(shell, /folder\.js/);

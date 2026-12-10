@@ -16,11 +16,21 @@ https://nohatenate.github.io/screenshot-search/
 
 ![Mobile view of a search for the word invoice](docs/search-mobile.png)
 
+## Download
+
+Use it in the browser, or get it as an app. All three are free. Nothing is uploaded and there is no tracking.
+
+- **Computer:** open the [live demo](https://nohatenate.github.io/screenshot-search/) in Chrome or Edge and press Install app. It opens in its own window and works offline. Other browsers show where to find the install option in their menu.
+- **Android:** download `screenshot-search.apk` from the [latest release](https://github.com/NoHateNate/screenshot-search/releases/latest) and open it. Android shows an unknown app warning, because the app is not from the Play Store. You have to allow installs from your browser or file manager once.
+- **Firefox:** get the add-on from the [extension releases](https://github.com/NoHateNate/screenshot-search-extension/releases). <!-- TODO: after Mozilla approves the add-on, swap this link for https://addons.mozilla.org/en-US/firefox/addon/screenshot-search/ -->
+
+The Android app is the same page bundled in a Capacitor wrapper. It runs offline too. The extension is built from the [screenshot-search-extension](https://github.com/NoHateNate/screenshot-search-extension) repo.
+
 ## What it does
 
 - Choose a folder of screenshots, including subfolders, or add images, or drop them on the page. Chrome and Edge remember the folder. Firefox and Safari ask for it again.
 - Rescan indexes only pictures that are new or changed. A picture already indexed is skipped when its relative path, size, and last modified time match.
-- Install the page as a desktop app. The Install app button uses the browser's install prompt when one is offered. Otherwise it explains the Edge install icon. The button hides once the app is installed.
+- Install the page as a desktop app. The Install app button uses the browser's install prompt when one is offered. Otherwise it explains where the browser keeps its install option. The button hides once the app is installed.
 - Reads text with Tesseract in a Web Worker, so the page stays usable. English is on by default. Spanish, French, Portuguese, and German load only if you turn them on.
 - Shows progress as a count of images done, an estimate of the time left, and a cancel button.
 - Saves the text and a small thumbnail in this browser. A later visit OCRs only files that are new, changed, or were read by an older version of the reader.
@@ -35,7 +45,7 @@ The folder button uses the File System Access API (`showDirectoryPicker`) in Chr
 
 While a large folder is read, the page shows a count such as Reading 37 of 412, and Cancel stays usable. The original image is still not stored. Only a small thumbnail and the text are saved.
 
-The page can be installed as a desktop app. The manifest uses standalone display, with 192 and 512 icons, and the service worker handles fetches. Install app calls `beforeinstallprompt` when the browser offers it. When that event is not available, the button says how to install in Edge: the App available icon in the address bar, or the Settings menu, then Apps, then Install. The button is hidden when the app is already open in its own window (`display-mode: standalone`). The manifest also has shortcuts for Add folder and Search.
+The page can be installed as a desktop app. The manifest uses standalone display, with 192 and 512 icons, and the service worker handles fetches. Install app calls `beforeinstallprompt` when the browser offers it. When that event is not available, the button says how to install from the address bar or menu of Chrome, Edge, or Safari, and points Firefox users to the add-on. The button is hidden when the app is already open in its own window (`display-mode: standalone`). The manifest also has shortcuts for Add folder and Search.
 
 OCR uses vendored [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 in its Web Worker. On a machine with at least four cores the page uses two workers. Images are scaled so the long side is at most 1280 pixels before they are read. The language data is the fast model (`tessdata_fast` 4.0.0), which is quicker and less accurate than Tesseract's best model. English is the default. The language checkboxes are stored in `localStorage` under `screenshot-search-ocr-languages` (a JSON array of codes, such as `["eng","spa"]`). Checked languages are combined for OCR, for example `eng+spa`. The page does not download Spanish, French, Portuguese, or German until you turn one on. An index already saved in this browser stays searchable. Choosing the folder again re-reads a file when its language set changed. A row with no saved language was read as English.
 
@@ -47,11 +57,11 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v6`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
+A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v7`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
 
 ## Browser support
 
-Choosing a folder works in current browsers. Chrome and Edge can remember it and rescan it after a restart. Firefox and Safari ask you to pick the folder again, and still skip pictures that are already indexed. Installing as a desktop app is available in Chrome and Edge. Every browser can add files or drop images.
+Choosing a folder works in current browsers. Chrome and Edge can remember it and rescan it after a restart. Firefox and Safari ask you to pick the folder again, and still skip pictures that are already indexed. Installing as a desktop app is available in Chrome and Edge, and Safari can add it to the Dock. Every browser can add files or drop images.
 
 The page needs JavaScript. Open it from a web server. A `file://` URL blocks the module script.
 
@@ -139,9 +149,19 @@ English compared with English plus Spanish, measured on 9 December 2026 on that 
 
 Individual images took from about 100 ms to about 215 ms in every run. The per-image means for the two language sets sit inside that spread, so these runs did not show a slower read when Spanish was added. Loading both models took about 60 ms longer. The body of the first sample was read either way. The light-on-dark header, "Lantern notes", was missed, as before.
 
+## Android app
+
+`android-app/` wraps the page in an Android app with [Capacitor](https://capacitorjs.com/) (MIT). The `Android APK` workflow copies the web files into `android-app/www`, generates the Android project, builds it with Gradle, and signs it with a keystore stored in the repo's Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`). The certificate name is `CN=NoHateNate`, and the package id is `io.github.nohatenate.screenshotsearch`. The generated project, the keystore, and the APK are never committed.
+
+- Run it by hand from the Actions tab (Android APK, Run workflow). The APK is the `screenshot-search-apk` artifact.
+- Push a tag such as `v1.0.0` and the workflow also attaches `screenshot-search.apk` to a draft release for that tag. Publishing the draft is a manual step.
+- To build locally you need Node 24, Java 21, and the Android SDK: run `android-app/prepare.sh`, then `./gradlew assembleRelease` in `android-app/android`, then sign the APK with `apksigner`.
+
+Keep the signing key. An update only installs over an older copy when it is signed with the same key.
+
 ## Dependencies
 
-No package is installed to run or test the app. Tests use Node's built-in test runner. The OCR files under `vendor/` are the only third-party code, and they are loaded from this repo, not from a CDN. The recall work did not add a dependency.
+No package is installed to run or test the web app. The Android wrapper in `android-app/` installs the Capacitor packages (`@capacitor/core`, `@capacitor/cli`, `@capacitor/android`, all MIT) only when the APK is built. Tests use Node's built-in test runner. The OCR files under `vendor/` are the only third-party code, and they are loaded from this repo, not from a CDN. The recall work did not add a dependency.
 
 | Piece | Version | License |
 | --- | --- | --- |

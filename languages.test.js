@@ -109,7 +109,7 @@ test("the page offers the five languages and does not say English text only", ()
 
 test("the service worker precaches English only and caches other packs after download", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "screenshot-search-v6"/);
+  assert.match(sw, /const CACHE = "screenshot-search-v7"/);
   const shell = sw.slice(sw.indexOf("const SHELL"), sw.indexOf("self.addEventListener"));
   assert.match(shell, /languages\.js/);
   assert.match(shell, /eng\.traineddata\.gz/);

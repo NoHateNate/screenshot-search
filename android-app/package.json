@@ -1,0 +1,14 @@
+{
+  "name": "screenshot-search-android",
+  "private": true,
+  "description": "Wraps the Screenshot search web app in an Android app with Capacitor.",
+  "license": "MIT",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  }
+}
