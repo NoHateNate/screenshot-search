@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   INSTALL_INSTRUCTIONS,
   currentDisplayMode,
+  isAndroidApp,
   isInstalledDisplay,
   shortcutAction,
 } from "./install.js";
@@ -21,10 +22,10 @@ test("the install button hides only when the app is already installed", () => {
   assert.equal(isInstalledDisplay("standalone"), true);
   assert.equal(isInstalledDisplay("window-controls-overlay"), true);
   assert.equal(isInstalledDisplay("browser", true), true);
-  assert.match(INSTALL_INSTRUCTIONS, /App available/);
-  assert.match(INSTALL_INSTRUCTIONS, /Settings menu/);
-  assert.match(INSTALL_INSTRUCTIONS, /Apps/);
-  assert.match(INSTALL_INSTRUCTIONS, /Install/);
+  assert.match(INSTALL_INSTRUCTIONS, /Chrome or Edge/);
+  assert.match(INSTALL_INSTRUCTIONS, /address bar/);
+  assert.match(INSTALL_INSTRUCTIONS, /Safari/);
+  assert.match(INSTALL_INSTRUCTIONS, /Firefox add-on/);
 });
 
 test("display mode follows the first matching query", () => {
@@ -83,5 +84,21 @@ test("the manifest and page meet the desktop install checks", () => {
   assert.match(css, /display-mode:\s*standalone/);
   assert.match(read("README.md"), /Install app/);
   assert.match(read("README.md"), /webkitdirectory/);
-  assert.match(read("README.md"), /screenshot-search-v6/);
+  assert.match(read("README.md"), /screenshot-search-v7/);
+});
+
+test("the Android app is recognised by its user agent mark", () => {
+  assert.equal(isAndroidApp("Mozilla/5.0 (Linux; Android 14) ScreenshotSearchApp"), true);
+  assert.equal(isAndroidApp("Mozilla/5.0 (Linux; Android 14) Chrome/120"), false);
+  assert.equal(isAndroidApp(undefined), false);
+});
+
+test("the download section offers all three options and no tracking", () => {
+  const html = read("index.html");
+  const section = html.slice(html.indexOf('id="download"'), html.indexOf("</main>"));
+  assert.match(section, /id="install-app"/);
+  assert.match(section, /id="download-apk"[^>]*href="https:\/\/github\.com\/NoHateNate\/screenshot-search\/releases/);
+  assert.match(section, /id="download-firefox"[^>]*href="https:\/\/github\.com\/NoHateNate\/screenshot-search-extension\/releases/);
+  assert.match(section, /unknown app/);
+  assert.match(read("android-app/capacitor.config.json"), /ScreenshotSearchApp/);
 });

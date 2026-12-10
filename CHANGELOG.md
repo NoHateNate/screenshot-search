@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A Download section on the page and in the README offers three options: install on a computer, an Android APK, and the Firefox add-on. The install fallback now covers Chrome, Edge, Safari, and Firefox.
+- An `Android APK` workflow builds a signed APK from the page with Capacitor. It runs by hand, on a version tag, or on a pull request that touches the Android files. A new `Tests` workflow runs the unit tests on every pull request.
 - Choose a whole folder in every current browser. Chrome and Edge remember it for Rescan, including after a restart. Firefox and Safari ask for the folder again, and pictures already indexed are skipped. A large folder shows a count such as Reading 37 of 412.
 - Install the page as a desktop app. Install app uses the browser install prompt, or shows how to install from Edge. The button hides when the app is already installed. Shortcuts open Add folder and Search.
 - OCR can also read Spanish, French, Portuguese, and German. English stays on until you change it. The other language files download from this site only after you turn them on, and the service worker keeps a file once it has been fetched. Search ignores accents, so cafe finds café and strasse finds Straße.

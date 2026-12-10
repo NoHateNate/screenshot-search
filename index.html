@@ -99,11 +99,9 @@
           <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple>
         </label>
         <button type="button" id="clear">Clear index</button>
-        <button type="button" id="install-app" aria-describedby="install-hint">Install app</button>
       </div>
       <input id="folder-input" type="file" webkitdirectory directory multiple tabindex="-1" aria-label="Folder of images">
       <p class="hint" id="folder-hint">Choose a folder to index every png, jpg, jpeg, and webp image in it, including subfolders. Rescan indexes only pictures that are new or changed. You can still add files or drop images on the page.</p>
-      <p class="hint" id="install-hint" hidden aria-live="polite"></p>
       <fieldset class="lang-picker" id="lang-picker" aria-describedby="lang-hint">
         <legend>Languages to read</legend>
         <div class="lang-options">
@@ -153,6 +151,31 @@
         <p id="empty-message">Choose a folder of screenshots, or add images, to search the words in them.</p>
       </div>
       <ul id="results" class="grid"></ul>
+    </section>
+
+    <section id="download" class="download" aria-labelledby="download-title">
+      <h2 id="download-title">Download</h2>
+      <p class="hint">Use it in the browser, or get it as an app. All three are free and nothing is uploaded.</p>
+      <ul class="download-grid">
+        <li class="download-card">
+          <h3>Computer</h3>
+          <p>Install it as an app from Chrome or Edge. It opens in its own window and works offline.</p>
+          <button type="button" id="install-app" class="primary" aria-describedby="install-hint">Install app</button>
+          <p class="hint" id="install-hint" hidden aria-live="polite"></p>
+        </li>
+        <li class="download-card">
+          <h3>Android</h3>
+          <p>Download the APK from the latest release and open it. Android shows an unknown app warning because the app is not from the Play Store.</p>
+          <!-- TODO: once a release is published, this can point straight at releases/latest/download/screenshot-search.apk. -->
+          <a class="button-link primary" id="download-apk" href="https://github.com/NoHateNate/screenshot-search/releases/latest">Get the APK</a>
+        </li>
+        <li class="download-card">
+          <h3>Firefox</h3>
+          <p>Add it to Firefox as an extension that searches the screenshots you save.</p>
+          <!-- TODO: after Mozilla approves the add-on, swap this href for https://addons.mozilla.org/en-US/firefox/addon/screenshot-search/ -->
+          <a class="button-link primary" id="download-firefox" href="https://github.com/NoHateNate/screenshot-search-extension/releases">Get it for Firefox</a>
+        </li>
+      </ul>
     </section>
   </main>
 

@@ -22,6 +22,7 @@ import {
 } from "./folder.js";
 import {
   INSTALL_INSTRUCTIONS,
+  isAndroidApp,
   currentDisplayMode,
   isInstalledDisplay,
   shortcutAction,
@@ -896,6 +897,9 @@ function applyShortcut() {
   if (action === "search") queryInput.focus();
   if (action === "add-folder") chooseFolderButton.focus();
 }
+
+const downloadSection = document.querySelector("#download");
+if (downloadSection && isAndroidApp(window.navigator.userAgent)) downloadSection.hidden = true;
 
 syncInstallButton();
 updateFolderControls();
