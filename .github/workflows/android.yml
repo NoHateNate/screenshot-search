@@ -43,7 +43,7 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             name="${GITHUB_REF_NAME#v}"
           else
-            name="0.0.${GITHUB_RUN_NUMBER}"
+            name="1.0.0"
           fi
           echo "name=${name}" >> "$GITHUB_OUTPUT"
           echo "code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
