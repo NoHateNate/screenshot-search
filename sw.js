@@ -2,7 +2,7 @@
 // offline after the first visit. Spanish, French, Portuguese, and German are
 // not in this list. The fetch handler below caches a language pack after the
 // page has downloaded it. Bump CACHE when the precache list or a cached file changes.
-const CACHE = "screenshot-search-v5";
+const CACHE = "screenshot-search-v6";
 
 const SHELL = [
   "./",
@@ -13,6 +13,8 @@ const SHELL = [
   "./app.js",
   "./search.js",
   "./files.js",
+  "./folder.js",
+  "./install.js",
   "./db.js",
   "./ocr.js",
   "./languages.js",

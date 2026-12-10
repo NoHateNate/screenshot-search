@@ -93,13 +93,17 @@
 
       <div class="actions">
         <button type="button" id="choose-folder" class="primary" aria-describedby="folder-hint">Choose folder</button>
+        <button type="button" id="rescan-folder" aria-describedby="folder-hint">Rescan folder</button>
         <label id="file-label" class="file-button">
           Add files
           <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple>
         </label>
         <button type="button" id="clear">Clear index</button>
+        <button type="button" id="install-app" aria-describedby="install-hint">Install app</button>
       </div>
-      <p class="hint" id="folder-hint">Choosing a whole folder needs Chrome or Edge. Every other browser can use Add files, or drop images here.</p>
+      <input id="folder-input" type="file" webkitdirectory directory multiple tabindex="-1" aria-label="Folder of images">
+      <p class="hint" id="folder-hint">Choose a folder to index every png, jpg, jpeg, and webp image in it, including subfolders. Rescan indexes only pictures that are new or changed. You can still add files or drop images on the page.</p>
+      <p class="hint" id="install-hint" hidden aria-live="polite"></p>
       <fieldset class="lang-picker" id="lang-picker" aria-describedby="lang-hint">
         <legend>Languages to read</legend>
         <div class="lang-options">

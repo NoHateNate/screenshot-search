@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose a whole folder in every current browser. Chrome and Edge remember it for Rescan, including after a restart. Firefox and Safari ask for the folder again, and pictures already indexed are skipped. A large folder shows a count such as Reading 37 of 412.
+- Install the page as a desktop app. Install app uses the browser install prompt, or shows how to install from Edge. The button hides when the app is already installed. Shortcuts open Add folder and Search.
 - OCR can also read Spanish, French, Portuguese, and German. English stays on until you change it. The other language files download from this site only after you turn them on, and the service worker keeps a file once it has been fetched. Search ignores accents, so cafe finds café and strasse finds Straße.
 - Search folds case when comparing, for an exact word and for a close match. An index already saved in the browser still matches, and the highlight keeps the original letters.
 - A shared `theme.css` sets the color, type, and controls. Light and dark follow the system, and a toggle remembers the choice. Inter is self-hosted. The page opens with a short landing section, then the search.

@@ -109,7 +109,7 @@ test("the page offers the five languages and does not say English text only", ()
 
 test("the service worker precaches English only and caches other packs after download", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "screenshot-search-v5"/);
+  assert.match(sw, /const CACHE = "screenshot-search-v6"/);
   const shell = sw.slice(sw.indexOf("const SHELL"), sw.indexOf("self.addEventListener"));
   assert.match(shell, /languages\.js/);
   assert.match(shell, /eng\.traineddata\.gz/);
@@ -118,7 +118,7 @@ test("the service worker precaches English only and caches other packs after dow
 });
 
 test("page code does not point OCR at a CDN", () => {
-  for (const file of ["languages.js", "ocr.js", "app.js", "sw.js", "index.html"]) {
+  for (const file of ["languages.js", "ocr.js", "app.js", "folder.js", "install.js", "sw.js", "index.html"]) {
     assert.doesNotMatch(
       read(file),
       /cdn\.jsdelivr|tessdata\.projectnaptha|unpkg\.com|cdnjs\.cloudflare|fonts\.googleapis/i,

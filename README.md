@@ -18,7 +18,9 @@ https://nohatenate.github.io/screenshot-search/
 
 ## What it does
 
-- Choose a folder of screenshots, or add images, or drop them on the page.
+- Choose a folder of screenshots, including subfolders, or add images, or drop them on the page. Chrome and Edge remember the folder. Firefox and Safari ask for it again.
+- Rescan indexes only pictures that are new or changed. A picture already indexed is skipped when its relative path, size, and last modified time match.
+- Install the page as a desktop app. The Install app button uses the browser's install prompt when one is offered. Otherwise it explains the Edge install icon. The button hides once the app is installed.
 - Reads text with Tesseract in a Web Worker, so the page stays usable. English is on by default. Spanish, French, Portuguese, and German load only if you turn them on.
 - Shows progress as a count of images done, an estimate of the time left, and a cancel button.
 - Saves the text and a small thumbnail in this browser. A later visit OCRs only files that are new, changed, or were read by an older version of the reader.
@@ -29,7 +31,11 @@ https://nohatenate.github.io/screenshot-search/
 
 ## How it works
 
-The folder button uses the File System Access API (`showDirectoryPicker`) and walks subfolders for png, jpg, jpeg, and webp files. Other browsers get a multi-file picker and drag-and-drop, including a dropped folder where the browser allows it.
+The folder button uses the File System Access API (`showDirectoryPicker`) in Chrome and Edge. It walks subfolders for png, jpg, jpeg, and webp files, skipping hidden files and hidden subfolders. The directory handle is saved in IndexedDB, so Rescan can open that same folder after a restart. If the permission expired, Rescan asks again. Firefox, Safari, and other browsers use a folder input (`webkitdirectory`) instead. Picking the same folder again skips pictures that are already indexed. The match is the relative path, the size, and lastModified. Add files and drag-and-drop stay available, including a dropped folder where the browser allows it.
+
+While a large folder is read, the page shows a count such as Reading 37 of 412, and Cancel stays usable. The original image is still not stored. Only a small thumbnail and the text are saved.
+
+The page can be installed as a desktop app. The manifest uses standalone display, with 192 and 512 icons, and the service worker handles fetches. Install app calls `beforeinstallprompt` when the browser offers it. When that event is not available, the button says how to install in Edge: the App available icon in the address bar, or the Settings menu, then Apps, then Install. The button is hidden when the app is already open in its own window (`display-mode: standalone`). The manifest also has shortcuts for Add folder and Search.
 
 OCR uses vendored [tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 in its Web Worker. On a machine with at least four cores the page uses two workers. Images are scaled so the long side is at most 1280 pixels before they are read. The language data is the fast model (`tessdata_fast` 4.0.0), which is quicker and less accurate than Tesseract's best model. English is the default. The language checkboxes are stored in `localStorage` under `screenshot-search-ocr-languages` (a JSON array of codes, such as `["eng","spa"]`). Checked languages are combined for OCR, for example `eng+spa`. The page does not download Spanish, French, Portuguese, or German until you turn one on. An index already saved in this browser stays searchable. Choosing the folder again re-reads a file when its language set changed. A row with no saved language was read as English.
 
@@ -41,11 +47,11 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v5`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
+A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v6`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
 
 ## Browser support
 
-Choosing a whole folder needs Chrome or Edge. The page says so. Every other current browser can add files or drop them.
+Choosing a folder works in current browsers. Chrome and Edge can remember it and rescan it after a restart. Firefox and Safari ask you to pick the folder again, and still skip pictures that are already indexed. Installing as a desktop app is available in Chrome and Edge. Every browser can add files or drop images.
 
 The page needs JavaScript. Open it from a web server. A `file://` URL blocks the module script.
 
@@ -57,7 +63,7 @@ The page needs JavaScript. Open it from a web server. A `file://` URL blocks the
 - The fast model misreads some text. Search treats `0`/`O`, `1`/`l`/`I`, `5`/`S`, `2`/`Z`, `8`/`B`, `6`/`G`, and `rn`/`m` (on longer words) as the same, and those swaps do not use up the edit budget. A close match is a whole word, so a 4-letter query can hit a lot of near words. Exact matches still match inside a longer word.
 - White text on a saturated blue or green region is read in a second pass when that region is big enough to be a letter, not just a link. Light text on a dark neutral bar can still be missed. The sample header "Lantern notes" is an example.
 - An index made before this reader still searches. Choose the same folder again to re-read the files. The page says so.
-- Files you delete from disk stay in the index until you press Clear index. Clear index does not delete the files.
+- Files you delete from disk stay in the index until you press Clear index. Rescan adds and updates pictures. It does not remove rows for files that left the folder. Clear index does not delete the files, and it keeps the remembered folder so Rescan can read it again.
 - Nothing is synced to another browser or another device.
 
 ## Run locally
@@ -76,7 +82,7 @@ Open http://localhost:8080
 node --test
 ```
 
-The tests cover search, accent folding, close matches, the OCR-tolerant matching, highlighting, which languages are saved, the image steps that do not need a browser (the light-on-color mask and rotation), and which files are new or changed.
+The tests cover search, accent folding, close matches, the OCR-tolerant matching, highlighting, which languages are saved, the image steps that do not need a browser (the light-on-color mask and rotation), which files are new or changed, folder reading and rescan, and the install button.
 
 ## Benchmark
 
