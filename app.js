@@ -1,4 +1,4 @@
-import { deleteAll, readAll, writeRecord } from "./db.js";
+import { deleteAll, readAll, readSavedFolder, writeRecord, writeSavedFolder } from "./db.js";
 import {
   MAX_FILE_BYTES,
   MAX_IMAGES,
@@ -10,6 +10,22 @@ import {
   planUpdate,
   readerRefreshReason,
 } from "./files.js";
+import {
+  collectDirectoryImages,
+  collectInputImages,
+  directoryPickerSupported,
+  ensureReadPermission,
+  folderHint,
+  listingProgressLabel,
+  readingProgressLabel,
+  yieldToUi,
+} from "./folder.js";
+import {
+  INSTALL_INSTRUCTIONS,
+  currentDisplayMode,
+  isInstalledDisplay,
+  shortcutAction,
+} from "./install.js";
 import {
   languageHint,
   languageList,
@@ -23,8 +39,12 @@ import { searchScreenshots } from "./search.js";
 
 const queryInput = document.querySelector("#query");
 const chooseFolderButton = document.querySelector("#choose-folder");
+const rescanButton = document.querySelector("#rescan-folder");
+const folderInput = document.querySelector("#folder-input");
+const folderHintEl = document.querySelector("#folder-hint");
+const installButton = document.querySelector("#install-app");
+const installHint = document.querySelector("#install-hint");
 const fileInput = document.querySelector("#file-input");
-const fileLabel = document.querySelector("#file-label");
 const clearButton = document.querySelector("#clear");
 const dropZone = document.querySelector("#drop");
 const progressSection = document.querySelector("#progress-section");
@@ -49,10 +69,13 @@ const langPicker = document.querySelector("#lang-picker");
 const langHint = document.querySelector("#lang-hint");
 const langInputs = [...langPicker.querySelectorAll('input[name="ocr-lang"]')];
 
-const folderSupported = typeof window.showDirectoryPicker === "function";
+const directoryPicker = directoryPickerSupported(window.showDirectoryPicker);
 
 let records = [];
 let sessionFiles = new Map();
+let savedFolder = null;
+let folderMemoryNote = "";
+let installPrompt = null;
 let query = "";
 let busy = false;
 let thumbnailUrls = [];
@@ -116,9 +139,23 @@ function baseName(path) {
   return parts[parts.length - 1] || path;
 }
 
+function updateFolderControls() {
+  const remembered = Boolean(savedFolder && savedFolder.handle);
+  rescanButton.disabled = busy || (directoryPicker && !remembered);
+  if (remembered && savedFolder.name) {
+    rescanButton.setAttribute("aria-label", `Rescan ${savedFolder.name}`);
+  } else {
+    rescanButton.removeAttribute("aria-label");
+  }
+  folderHintEl.textContent = folderHint({
+    directoryPicker,
+    folderName: remembered ? savedFolder.name : "",
+  });
+}
+
 function setBusy(on) {
   busy = on;
-  chooseFolderButton.disabled = on || !folderSupported;
+  chooseFolderButton.disabled = on;
   fileInput.disabled = on;
   langPicker.disabled = on;
   clearButton.disabled = on || records.length === 0;
@@ -126,6 +163,7 @@ function setBusy(on) {
   progressSection.hidden = !on;
   if (on) emptyEl.hidden = true;
   if (!on) document.title = "Screenshot search";
+  updateFolderControls();
 }
 
 function rememberFile(path, file) {
@@ -353,7 +391,7 @@ async function readOne(pool, item, isCancelled, langs) {
   return true;
 }
 
-async function indexEntries(entries) {
+async function indexEntries(entries, extraNotes = []) {
   if (busy) return;
   const images = [];
   let oversized = 0;
@@ -373,17 +411,18 @@ async function indexEntries(entries) {
     });
   }
 
+  const notes = extraNotes.filter((note) => note);
   if (images.length === 0 && oversized === 0) {
-    setNotice("No png, jpg, jpeg, or webp images were found.");
-    announce("No images were found.");
+    const empty = "No png, jpg, jpeg, or webp images were found.";
+    setNotice(notes.length ? `${notes.join(" ")} ${empty}` : empty);
+    announce(notes[0] || "No images were found.");
+    render();
     return;
   }
 
   const langs = languageString(selectedLangs);
   const plan = planUpdate(images, records, MAX_IMAGES, langs);
   for (const image of images) rememberFile(image.path, image.file);
-
-  const notes = [];
   if (plan.omitted > 0) {
     notes.push(
       `This index stops at ${MAX_IMAGES.toLocaleString()} images. ${plural(plan.omitted, "image was", "images were")} left out.`,
@@ -474,18 +513,134 @@ async function indexEntries(entries) {
   }
 }
 
-async function walkDirectory(handle, prefix, out) {
-  for await (const [name, child] of handle.entries()) {
-    if (name.startsWith(".")) continue;
-    const path = prefix ? `${prefix}/${name}` : name;
-    if (child.kind === "file") {
-      if (!isImageName(name)) continue;
-      const file = await child.getFile();
-      out.push({ path, file, handle: child });
-    } else if (child.kind === "directory") {
-      await walkDirectory(child, path, out);
-    }
+function reportRead(update) {
+  if (!update) return;
+  if (update.phase === "read") {
+    showProgress(update.done, update.total, readingProgressLabel(update.done, update.total));
+    return;
   }
+  const label = listingProgressLabel(update.found, update.seen);
+  if (update.total) showProgress(update.seen || 0, update.total, label);
+  else showProgress(0, 0, label);
+}
+
+async function readThenIndex(read) {
+  if (busy) return;
+  let cancelled = false;
+  const onCancel = () => {
+    cancelled = true;
+    cancelButton.disabled = true;
+    progressLabel.textContent = "Stopping…";
+  };
+  cancelButton.addEventListener("click", onCancel);
+  setBusy(true);
+  showProgress(0, 0, listingProgressLabel(0));
+  let result = null;
+  let failed = null;
+  try {
+    result = await read(() => cancelled);
+  } catch (error) {
+    failed = error;
+  }
+  cancelButton.removeEventListener("click", onCancel);
+  const note = folderMemoryNote;
+  folderMemoryNote = "";
+  if (failed) {
+    setBusy(false);
+    if (note) setNotice(note, "info");
+    throw failed;
+  }
+  if (!result || result.cancelled) {
+    setBusy(false);
+    if (note) setNotice(note, "info");
+    announce("Stopped reading the folder.");
+    render();
+    return;
+  }
+  const notes = [];
+  if (note) notes.push(note);
+  if (result.unreadable > 0) {
+    notes.push(
+      `${plural(result.unreadable, "image was", "images were")} skipped because they could not be opened.`,
+    );
+  }
+  setBusy(false);
+  await indexEntries(result.entries, notes);
+}
+
+async function scanDirectory(root) {
+  await readThenIndex((isCancelled) =>
+    collectDirectoryImages(root, root.name, {
+      isCancelled,
+      onProgress: reportRead,
+      yieldNow: yieldToUi,
+    }),
+  );
+}
+
+async function scanInputFiles(fileList) {
+  await readThenIndex((isCancelled) =>
+    collectInputImages(fileList, {
+      isCancelled,
+      onProgress: reportRead,
+      yieldNow: yieldToUi,
+    }),
+  );
+}
+
+async function rememberFolder(handle) {
+  savedFolder = { name: handle.name || "folder", handle };
+  updateFolderControls();
+  folderMemoryNote = "";
+  try {
+    await writeSavedFolder({ name: savedFolder.name, handle });
+  } catch {
+    folderMemoryNote =
+      "This folder can be rescanned until you reload. The browser did not keep it for next time.";
+  }
+}
+
+function couldNotReadFolder() {
+  setBusy(false);
+  setNotice("Couldn't read that folder.");
+  announce("Couldn't read that folder.");
+}
+
+async function chooseFolder() {
+  if (busy) return;
+  if (!directoryPicker) {
+    folderInput.click();
+    return;
+  }
+  let root;
+  try {
+    root = await window.showDirectoryPicker({ mode: "read" });
+  } catch (error) {
+    if (error && error.name === "AbortError") return;
+    couldNotReadFolder();
+    return;
+  }
+  await rememberFolder(root);
+  await scanDirectory(root);
+}
+
+async function rescanFolder() {
+  if (busy) return;
+  if (!directoryPicker) {
+    folderInput.click();
+    return;
+  }
+  const handle = savedFolder && savedFolder.handle;
+  if (!handle) return;
+  // Ask for permission inside this click. queryPermission runs first, and
+  // Chrome keeps the user gesture for the requestPermission that follows it.
+  const permission = await ensureReadPermission(handle);
+  if (permission !== "granted") {
+    setNotice("Rescan needs permission to read that folder. Try again and allow access.");
+    announce("Rescan needs permission to read that folder.");
+    return;
+  }
+  await scanDirectory(handle);
 }
 
 function readEntry(entry, prefix) {
@@ -551,25 +706,41 @@ function entriesFromFileList(fileList) {
   }));
 }
 
-if (!folderSupported) {
-  chooseFolderButton.disabled = true;
-  fileLabel.classList.add("primary");
-  document.querySelector("#folder-hint").textContent =
-    "Choosing a whole folder needs Chrome or Edge, which this browser does not provide. Add files, or drop images on the page.";
-}
-
-chooseFolderButton.addEventListener("click", async () => {
-  if (!folderSupported || busy) return;
-  try {
-    const root = await window.showDirectoryPicker({ mode: "read" });
-    const entries = [];
-    await walkDirectory(root, root.name, entries);
-    await indexEntries(entries);
-  } catch (error) {
+chooseFolderButton.addEventListener("click", () => {
+  chooseFolder().catch((error) => {
     if (error && error.name === "AbortError") return;
-    setNotice("Couldn't read that folder.");
-    announce("Couldn't read that folder.");
-  }
+    couldNotReadFolder();
+  });
+});
+
+rescanButton.addEventListener("click", () => {
+  rescanFolder().catch((error) => {
+    if (error && error.name === "AbortError") return;
+    setBusy(false);
+    if (error && error.name === "NotFoundError") {
+      setNotice("That folder is no longer available. Choose it again.");
+      announce("That folder is no longer available.");
+      return;
+    }
+    if (error && error.name === "NotAllowedError") {
+      setNotice("Rescan needs permission to read that folder. Try again and allow access.");
+      announce("Rescan needs permission to read that folder.");
+      return;
+    }
+    couldNotReadFolder();
+  });
+});
+
+folderInput.addEventListener("change", () => {
+  const files = folderInput.files;
+  const snapshot = [];
+  for (let index = 0; index < (files ? files.length : 0); index += 1) snapshot.push(files[index]);
+  folderInput.value = "";
+  if (snapshot.length === 0) return;
+  scanInputFiles(snapshot).catch((error) => {
+    if (error && error.name === "AbortError") return;
+    couldNotReadFolder();
+  });
 });
 
 fileInput.addEventListener("change", async () => {
@@ -661,6 +832,74 @@ viewer.addEventListener("close", () => {
   viewerImg.removeAttribute("src");
 });
 
+function installedNow() {
+  return isInstalledDisplay(
+    currentDisplayMode((query) => window.matchMedia(query)),
+    window.navigator.standalone === true,
+  );
+}
+
+function syncInstallButton() {
+  const installed = installedNow();
+  installButton.hidden = installed;
+  if (installed) installHint.hidden = true;
+}
+
+function showInstallInstructions() {
+  installHint.textContent = INSTALL_INSTRUCTIONS;
+  installHint.hidden = false;
+}
+
+installButton.addEventListener("click", () => {
+  if (installButton.hidden) return;
+  if (!installPrompt) {
+    showInstallInstructions();
+    return;
+  }
+  const promptEvent = installPrompt;
+  installPrompt = null;
+  installHint.hidden = true;
+  Promise.resolve(promptEvent.prompt())
+    .then(() => promptEvent.userChoice)
+    .then((choice) => {
+      if (choice && choice.outcome === "accepted") installButton.hidden = true;
+    })
+    .catch(() => {
+      showInstallInstructions();
+    });
+});
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  syncInstallButton();
+});
+
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  installButton.hidden = true;
+  installHint.hidden = true;
+});
+
+try {
+  window.matchMedia("(display-mode: standalone)").addEventListener("change", syncInstallButton);
+  window.matchMedia("(display-mode: window-controls-overlay)").addEventListener("change", syncInstallButton);
+} catch {
+  // The button still hides when display-mode is already standalone.
+}
+
+function applyShortcut() {
+  const action = shortcutAction(window.location.search);
+  if (!action) return;
+  const panel = document.querySelector("#app");
+  if (panel && typeof panel.scrollIntoView === "function") panel.scrollIntoView();
+  if (action === "search") queryInput.focus();
+  if (action === "add-folder") chooseFolderButton.focus();
+}
+
+syncInstallButton();
+updateFolderControls();
+
 try {
   records = await readAll();
   records.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -668,8 +907,23 @@ try {
   records = [];
   setNotice("This browser blocked local storage, so the index can't be saved.", "error");
 }
+
+try {
+  const stored = await readSavedFolder();
+  if (stored && stored.handle && typeof stored.handle.entries === "function") {
+    savedFolder = {
+      name: stored.name || stored.handle.name || "folder",
+      handle: stored.handle,
+    };
+  }
+} catch {
+  // Choosing the folder again still works when the handle cannot be read back.
+}
+
 applyLanguageSelection(selectedLangs);
+updateFolderControls();
 render();
+applyShortcut();
 
 if ("serviceWorker" in navigator) {
   try {

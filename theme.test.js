@@ -107,7 +107,7 @@ test("theme.css stays free of screenshot-search layout", () => {
 
 test("the service worker caches the theme assets", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "screenshot-search-v5"/);
+  assert.match(sw, /const CACHE = "screenshot-search-v6"/);
   const files = [
     "theme.css",
     "theme.js",
@@ -133,7 +133,7 @@ test("pages do not request another origin for fonts or images", () => {
   assert.match(html, /property="og:description"/);
   assert.match(html, /property="og:image"/);
   assert.match(html, /fonts\/inter-latin\.woff2/);
-  const sources = ["index.html", "theme.css", "theme.js", "styles.css", "app.js", "benchmark/index.html"];
+  const sources = ["index.html", "theme.css", "theme.js", "styles.css", "app.js", "folder.js", "install.js", "benchmark/index.html"];
   for (const file of sources) {
     const text = read(file);
     assert.doesNotMatch(text, /fonts\.googleapis|fonts\.gstatic|cdn\.jsdelivr|unpkg\.com|cdnjs\.cloudflare/i, file);
