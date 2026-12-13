@@ -84,7 +84,7 @@ test("the manifest and page meet the desktop install checks", () => {
   assert.match(css, /display-mode:\s*standalone/);
   assert.match(read("README.md"), /Install app/);
   assert.match(read("README.md"), /webkitdirectory/);
-  assert.match(read("README.md"), /screenshot-search-v7/);
+  assert.match(read("README.md"), /screenshot-search-v8/);
 });
 
 test("the Android app is recognised by its user agent mark", () => {
@@ -98,7 +98,10 @@ test("the download section offers all three options and no tracking", () => {
   const section = html.slice(html.indexOf('id="download"'), html.indexOf("</main>"));
   assert.match(section, /id="install-app"/);
   assert.match(section, /id="download-apk"[^>]*href="https:\/\/github\.com\/NoHateNate\/screenshot-search\/releases/);
-  assert.match(section, /id="download-firefox"[^>]*href="https:\/\/github\.com\/NoHateNate\/screenshot-search-extension\/releases/);
+  assert.match(section, /id="download-firefox"[^>]*href="https:\/\/addons\.mozilla\.org\/addon\/screenshot-search\/"/);
+  assert.doesNotMatch(section, /screenshot-search-extension\/releases/);
+  assert.match(read("README.md"), /https:\/\/addons\.mozilla\.org\/addon\/screenshot-search\//);
+  assert.doesNotMatch(read("README.md"), /TODO: after Mozilla approves/);
   assert.match(section, /unknown app/);
   assert.match(read("android-app/capacitor.config.json"), /ScreenshotSearchApp/);
 });
