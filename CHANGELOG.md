@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Firefox download link on the page and in the README points at the live listing, https://addons.mozilla.org/addon/screenshot-search/.
 - A Download section on the page and in the README offers three options: install on a computer, an Android APK, and the Firefox add-on. The install fallback now covers Chrome, Edge, Safari, and Firefox.
 - An `Android APK` workflow builds a signed APK from the page with Capacitor. It runs by hand, on a version tag, or on a pull request that touches the Android files. A new `Tests` workflow runs the unit tests on every pull request.
 - Choose a whole folder in every current browser. Chrome and Edge remember it for Rescan, including after a restart. Firefox and Safari ask for the folder again, and pictures already indexed are skipped. A large folder shows a count such as Reading 37 of 412.

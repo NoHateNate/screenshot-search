@@ -22,7 +22,7 @@ Use it in the browser, or get it as an app. All three are free. Nothing is uploa
 
 - **Computer:** open the [live demo](https://nohatenate.github.io/screenshot-search/) in Chrome or Edge and press Install app. It opens in its own window and works offline. Other browsers show where to find the install option in their menu.
 - **Android:** download `screenshot-search.apk` from the [latest release](https://github.com/NoHateNate/screenshot-search/releases/latest) and open it. Android shows an unknown app warning, because the app is not from the Play Store. You have to allow installs from your browser or file manager once.
-- **Firefox:** get the add-on from the [extension releases](https://github.com/NoHateNate/screenshot-search-extension/releases). <!-- TODO: after Mozilla approves the add-on, swap this link for https://addons.mozilla.org/en-US/firefox/addon/screenshot-search/ -->
+- **Firefox:** install the add-on from [Firefox Add-ons](https://addons.mozilla.org/addon/screenshot-search/).
 
 The Android app is the same page bundled in a Capacitor wrapper. It runs offline too. The extension is built from the [screenshot-search-extension](https://github.com/NoHateNate/screenshot-search-extension) repo.
 
@@ -57,7 +57,7 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v7`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
+A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v8`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
 
 ## Browser support
 
