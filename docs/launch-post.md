@@ -16,7 +16,7 @@ A few limits, from using it:
 
 - One index holds about 2,000 images. Files over 40 MB are skipped.
 - English is on unless you add Spanish, French, Portuguese, or German. The fast model misreads some words. Search ignores accents and a few common mix-ups (0/O, 1/l/I, 5/S, and rn/m on longer words) and still misses others.
-- Choosing a whole folder needs Chrome or Edge. Other browsers can add files or drop them.
+- Choosing a folder works in current browsers. Chrome and Edge remember it and can rescan after a restart. Firefox and Safari ask for the folder again, and pictures already indexed are skipped. Every browser can add files or drop images.
 - The original images are not kept. A result opens the full image during the session. After a reload, Chrome and Edge can reopen it from a saved file handle; otherwise you get the thumbnail.
 - Files removed from disk stay in the index until you clear it.
 

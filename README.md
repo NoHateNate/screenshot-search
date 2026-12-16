@@ -210,6 +210,10 @@ Tokens, set on `:root` and overridden for dark:
 
 Inter is a Latin subset of Inter 4.1, self-hosted as `fonts/inter-latin.woff2` with `font-display: swap` and a system-font fallback. The SIL Open Font License is in [fonts/OFL.txt](fonts/OFL.txt). The upstream license does not reserve the font name.
 
+## Support
+
+If this saves you time, you can [sponsor NoHateNate on GitHub](https://github.com/sponsors/NoHateNate).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
