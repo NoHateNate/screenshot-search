@@ -84,7 +84,7 @@ test("the manifest and page meet the desktop install checks", () => {
   assert.match(css, /display-mode:\s*standalone/);
   assert.match(read("README.md"), /Install app/);
   assert.match(read("README.md"), /webkitdirectory/);
-  assert.match(read("README.md"), /screenshot-search-v9/);
+  assert.match(read("README.md"), /screenshot-search-v10/);
 });
 
 test("the Android app is recognised by its user agent mark", () => {

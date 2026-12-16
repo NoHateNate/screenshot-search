@@ -4,6 +4,8 @@
 // matches Straße. Folding happens when comparing, not when a row is saved, so an
 // index already in the browser still matches. The highlight keeps the original letters.
 // A query word of 4 or more letters may also be one edit off (two edits at 8+).
+// One edit is an insertion, a deletion, a replacement, or two neighboring letters
+// swapped. Swapping two letters counts as one change, not two.
 // Those hits sort after exact matches. Fuzzy compares whole words, after the
 // exact scan, so a short word can still match inside a longer one.
 
@@ -43,6 +45,7 @@ const CANON = {
   g: "6",
 };
 
+let bandPrevPrev = new Uint16Array(32);
 let bandPrev = new Uint16Array(32);
 let bandCurr = new Uint16Array(32);
 
@@ -102,7 +105,8 @@ export function canonWord(word) {
   return out;
 }
 
-// Levenshtein distance, or max + 1 when the distance is larger than max.
+// Edit distance, or max + 1 when the distance is larger than max.
+// An adjacent transposition (two neighboring letters swapped) costs 1.
 export function editDistanceAtMost(a, b, max) {
   if (a === b) return 0;
   const al = a.length;
@@ -113,9 +117,11 @@ export function editDistanceAtMost(a, b, max) {
   if (bl === 0) return al <= max ? al : cap;
   const need = bl + 1;
   if (bandPrev.length < need) {
+    bandPrevPrev = new Uint16Array(need);
     bandPrev = new Uint16Array(need);
     bandCurr = new Uint16Array(need);
   }
+  let prevPrev = bandPrevPrev;
   let prev = bandPrev;
   let curr = bandCurr;
   for (let j = 0; j <= bl; j += 1) prev[j] = j <= max ? j : cap;
@@ -126,22 +132,29 @@ export function editDistanceAtMost(a, b, max) {
     const to = Math.min(bl, i + max);
     for (let j = 1; j < from; j += 1) curr[j] = cap;
     const aCode = a.charCodeAt(i - 1);
+    const aPrev = i > 1 ? a.charCodeAt(i - 2) : 0;
     for (let j = from; j <= to; j += 1) {
-      const cost = aCode === b.charCodeAt(j - 1) ? 0 : 1;
+      const bCode = b.charCodeAt(j - 1);
+      const cost = aCode === bCode ? 0 : 1;
       let value = prev[j] + 1;
       const inserted = curr[j - 1] + 1;
       if (inserted < value) value = inserted;
       const replaced = prev[j - 1] + cost;
       if (replaced < value) value = replaced;
+      if (i > 1 && j > 1 && aCode === b.charCodeAt(j - 2) && aPrev === bCode) {
+        const transposed = prevPrev[j - 2] + 1;
+        if (transposed < value) value = transposed;
+      }
       if (value > cap) value = cap;
       curr[j] = value;
       if (value < rowMin) rowMin = value;
     }
     for (let j = to + 1; j <= bl; j += 1) curr[j] = cap;
     if (rowMin > max) return cap;
-    const swap = prev;
+    const older = prevPrev;
+    prevPrev = prev;
     prev = curr;
-    curr = swap;
+    curr = older;
   }
   return prev[bl] <= max ? prev[bl] : cap;
 }

@@ -34,7 +34,7 @@ The Android app is the same page bundled in a Capacitor wrapper. It runs offline
 - Reads text with Tesseract in a Web Worker, so the page stays usable. English is on by default. Spanish, French, Portuguese, and German load only if you turn them on.
 - Shows progress as a count of images done, an estimate of the time left, and a cancel button.
 - Saves the text and a small thumbnail in this browser. A later visit OCRs only files that are new, changed, or were read by an older version of the reader.
-- Search is instant as you type. Every word has to match. Case and accents do not matter, including text already saved in this browser, so cafe finds café, manana finds mañana, and strasse finds Straße. A few common OCR mix-ups are ignored. A word of 4 or more letters can also be off by one inserted, deleted, or replaced character (two, once the word has 8 letters). Exact matches are listed first. A close match is labeled.
+- Search is instant as you type. Every word has to match. Case and accents do not matter, including text already saved in this browser, so cafe finds café, manana finds mañana, and strasse finds Straße. A few common OCR mix-ups are ignored. A word of 4 or more letters can also be off by one inserted, deleted, or replaced character, or by two neighboring letters swapped (two of those changes, once the word has 8 letters). Exact matches are listed first. A close match is labeled.
 - Results are a thumbnail grid. The matching words are highlighted. Click a result to open the full image from this session.
 
 `samples/` has a few generated images of text, for trying the page. They are not real screenshots.
@@ -57,7 +57,7 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v9`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
+A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v10`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
 
 ## Browser support
 
@@ -70,7 +70,7 @@ The page needs JavaScript. Open it from a web server. A `file://` URL blocks the
 - One index holds about 2,000 images. Extra files are left out, and the page says so.
 - A single image over 40 MB is skipped.
 - English is read unless you turn on Spanish, French, Portuguese, or German. Those files stay in this repo and download the first time you index with them on. An index already in this browser keeps working. Choose the same folder again to re-read it in the new languages.
-- The fast model misreads some text. Search treats `0`/`O`, `1`/`l`/`I`, `5`/`S`, `2`/`Z`, `8`/`B`, `6`/`G`, and `rn`/`m` (on longer words) as the same, and those swaps do not use up the edit budget. A close match is a whole word, so a 4-letter query can hit a lot of near words. Exact matches still match inside a longer word.
+- The fast model misreads some text. Search treats `0`/`O`, `1`/`l`/`I`, `5`/`S`, `2`/`Z`, `8`/`B`, `6`/`G`, and `rn`/`m` (on longer words) as the same, and those substitutions do not use up the edit budget. Two neighboring letters swapped count as one change. A close match is a whole word, so a 4-letter query can hit a lot of near words. Exact matches still match inside a longer word.
 - White text on a saturated blue or green region is read in a second pass when that region is big enough to be a letter, not just a link. Light text on a dark neutral bar can still be missed. The sample header "Lantern notes" is an example.
 - An index made before this reader still searches. Choose the same folder again to re-read the files. The page says so.
 - Files you delete from disk stay in the index until you press Clear index. Rescan adds and updates pictures. It does not remove rows for files that left the folder. Clear index does not delete the files, and it keeps the remembered folder so Rescan can read it again.

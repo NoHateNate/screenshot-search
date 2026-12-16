@@ -31,7 +31,9 @@ import {
   languageHint,
   languageList,
   languageString,
+  languagesOnHand,
   normalizeLanguages,
+  offlineLanguageMessage,
   readStoredLanguages,
   writeStoredLanguages,
 } from "./languages.js";
@@ -448,13 +450,15 @@ async function indexEntries(entries, extraNotes = []) {
     return;
   }
 
-  const pool = createOcrPool(undefined, langs);
+  const poolHolder = { pool: null };
   let cancelled = false;
+  const probeAbort = new AbortController();
   const onCancel = () => {
     cancelled = true;
+    probeAbort.abort();
     cancelButton.disabled = true;
     progressLabel.textContent = "Stopping…";
-    pool.terminate();
+    if (poolHolder.pool) poolHolder.pool.terminate();
   };
   cancelButton.addEventListener("click", onCancel);
   setBusy(true);
@@ -463,7 +467,20 @@ async function indexEntries(entries, extraNotes = []) {
   const started = performance.now();
   let done = 0;
   let failed = 0;
+  let readable = langs;
   try {
+    const hand = await languagesOnHand(langs, { signal: probeAbort.signal });
+    if (cancelled) throw new Error("cancelled");
+    if (hand.missing.length > 0) {
+      const message = offlineLanguageMessage(hand.missing, hand.ready);
+      setNotice(message, "info");
+      announce(message);
+    }
+    if (hand.ready.length === 0) return;
+    readable = languageString(hand.ready);
+    showProgress(0, plan.ocr.length, `Loading ${languageList(readable)}…`);
+    const pool = createOcrPool(undefined, readable);
+    poolHolder.pool = pool;
     await pool.ready();
     if (cancelled) throw new Error("cancelled");
     let cursor = 0;
@@ -472,7 +489,7 @@ async function indexEntries(entries, extraNotes = []) {
         const index = cursor;
         cursor += 1;
         if (index >= plan.ocr.length) return;
-        const saved = await readOne(pool, plan.ocr[index], () => cancelled, langs);
+        const saved = await readOne(pool, plan.ocr[index], () => cancelled, readable);
         if (!saved || cancelled) return;
         done += 1;
         if (records.find((row) => row.path === plan.ocr[index].path)?.error) failed += 1;
@@ -488,15 +505,17 @@ async function indexEntries(entries, extraNotes = []) {
     };
     await Promise.all(Array.from({ length: pool.size }, () => takeNext()));
   } catch (error) {
-    if (!cancelled && done === 0) {
+    if (cancelled || error?.message === "cancelled") {
+      // Stopped by the user. The finally block returns the page to normal.
+    } else if (done === 0 && noticeKind !== "info") {
       setNotice("Couldn't start the text reader. Serve this folder from a local web server, not a file:// link.", "error");
       announce("Couldn't start the text reader.");
-    } else if (!cancelled) {
+    } else if (noticeKind !== "info") {
       setNotice(error?.message || "Indexing stopped because of an error.", "error");
     }
   } finally {
     cancelButton.removeEventListener("click", onCancel);
-    await pool.terminate();
+    if (poolHolder.pool) await poolHolder.pool.terminate();
     setBusy(false);
     if (noticeKind === "") {
       const stale = refreshMessage(records, langs);

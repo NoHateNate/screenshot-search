@@ -64,6 +64,147 @@ export function languageHint(codes) {
   return `${reading} ${joinLabels(offLabels)} ${stay} unloaded until you check ${pronoun}. A language file downloads from this site the first time you index with it on, then stays available offline.`;
 }
 
+// How long to wait for a language file before treating it as unavailable.
+// A missing file must not leave indexing stuck on "Loading…".
+export const LANGUAGE_PROBE_MS = 10000;
+
+export function languageDataUrl(code) {
+  return new URL(`./vendor/tessdata/${code}.traineddata.gz`, import.meta.url);
+}
+
+// True when this browser can read the file now: from the network, or from the
+// service worker after it was downloaded once. A hang or a failed fetch is false.
+export async function languageFileAvailable(code, {
+  fetchImpl = globalThis.fetch,
+  timeoutMs = LANGUAGE_PROBE_MS,
+  signal,
+} = {}) {
+  if (signal && signal.aborted) return false;
+  const controller = new AbortController();
+  let timer;
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("timeout"));
+    }, timeoutMs);
+  });
+  const cancelled = new Promise((_resolve, reject) => {
+    if (!signal) return;
+    const fail = () => reject(new Error("aborted"));
+    if (signal.aborted) fail();
+    else signal.addEventListener("abort", fail, { once: true });
+  });
+  // A service worker can keep fetch() pending after abort. The race still ends.
+  const request = Promise.resolve()
+    .then(() => fetchImpl(languageDataUrl(code), { signal: controller.signal }))
+    .then(async (response) => {
+      if (response && response.body && typeof response.body.cancel === "function") {
+        try {
+          await response.body.cancel();
+        } catch {
+          // The body can already be closed. The status is what matters.
+        }
+      }
+      return Boolean(response && response.ok);
+    });
+  request.catch(() => {});
+  try {
+    return await Promise.race([request, timeout, cancelled]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
+// ready is the selected languages this browser can read right now.
+// missing is the rest. Order follows the checkboxes.
+export async function languagesOnHand(codes, options) {
+  const selected = normalizeLanguages(codes);
+  const checks = await Promise.all(selected.map(async (code) => ({
+    code,
+    ok: await languageFileAvailable(code, options),
+  })));
+  return {
+    ready: checks.filter((item) => item.ok).map((item) => item.code),
+    missing: checks.filter((item) => !item.ok).map((item) => item.code),
+  };
+}
+
+export function offlineLanguageMessage(missing, ready) {
+  const names = languageList(missing);
+  const verb = normalizeLanguages(missing).length === 1 ? "needs" : "need";
+  const lead = `${names} ${verb} to be downloaded once while you are online.`;
+  if (!ready || ready.length === 0) {
+    return `${lead} Indexing did not start. Search still works on text already saved in this browser.`;
+  }
+  return `${lead} Indexing continues with ${languageList(ready)}.`;
+}
+
+// Rejects calls that are still running when cancel() is used. OCR uses this so
+// Cancel can leave a worker that never answers, without the page waiting on it.
+export function createCallGuard() {
+  let generation = 0;
+  let waiters = [];
+
+  function guard(promise, onLate) {
+    const token = generation;
+    return new Promise((resolve, reject) => {
+      if (token !== generation) {
+        reject(new Error("cancelled"));
+        return;
+      }
+      let settled = false;
+      const waiter = {
+        reject(error) {
+          if (settled) return;
+          settled = true;
+          reject(error);
+        },
+      };
+      waiters.push(waiter);
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        waiters = waiters.filter((item) => item !== waiter);
+        fn(value);
+      };
+      Promise.resolve(promise).then(
+        (value) => {
+          if (token !== generation && typeof onLate === "function") {
+            try {
+              onLate(value);
+            } catch {
+              // Releasing a late worker must not surface as an unhandled error.
+            }
+          }
+          finish(resolve, value);
+        },
+        (error) => finish(reject, error),
+      );
+    });
+  }
+
+  function cancel() {
+    generation += 1;
+    const pending = waiters;
+    waiters = [];
+    const error = new Error("cancelled");
+    for (const waiter of pending) waiter.reject(error);
+  }
+
+  function isCurrent(token) {
+    return token === generation;
+  }
+
+  function capture() {
+    return generation;
+  }
+
+  return { guard, cancel, isCurrent, capture };
+}
+
 export function readStoredLanguages(storage) {
   let raw = null;
   try {
