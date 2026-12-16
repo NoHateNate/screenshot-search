@@ -57,7 +57,7 @@ A normal screenshot is read once. Another read is added only when the first one 
 
 The index lives in IndexedDB. A file is treated as unchanged when its path (the name, including folders), size, last modified time, and reader version all match the saved row. Rows from the previous reader stay searchable. The page asks you to choose the folder again so those files can be read with the current reader. The original image is not stored. In Chrome and Edge the file handle can be saved, so a later visit can open the full image again after you allow it. Otherwise, opening a result after a reload shows the thumbnail.
 
-A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v8`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
+A service worker caches the app shell, including the English OCR files, under the name `screenshot-search-v9`. Spanish, French, Portuguese, and German are not in that precache. After one of those files is downloaded, the same service worker keeps it, so a later visit can still read that language offline. Bump that name in `sw.js` if the precache list or a cached file changes.
 
 ## Browser support
 
