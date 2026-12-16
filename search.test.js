@@ -108,6 +108,7 @@ test("é, ñ, ç, ü, ã, and ß fold, and a close match still works", () => {
     ["ação", "acao", "ação"],
     ["straße", "strasse", "straße"],
     ["STRASSE", "straße", "STRASSE"],
+    ["Straẞe", "strasse", "Straẞe"],
   ];
   for (const [text, query, mark] of cases) {
     const result = hit(text, query);
@@ -197,26 +198,31 @@ test("a screenshot with no text can still be found by name", () => {
 });
 
 function fullDistance(a, b) {
-  const prev = new Array(b.length + 1);
-  const curr = new Array(b.length + 1);
-  for (let j = 0; j <= b.length; j += 1) prev[j] = j;
+  const rows = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = 0; i <= a.length; i += 1) rows[i][0] = i;
+  for (let j = 0; j <= b.length; j += 1) rows[0][j] = j;
   for (let i = 1; i <= a.length; i += 1) {
-    curr[0] = i;
     for (let j = 1; j <= b.length; j += 1) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      let value = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, rows[i - 2][j - 2] + 1);
+      }
+      rows[i][j] = value;
     }
-    for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
   }
-  return prev[b.length];
+  return rows[a.length][b.length];
 }
 
-test("edit distance matches a full Levenshtein check and respects the cap", () => {
+test("edit distance matches a full check and respects the cap", () => {
   assert.equal(editDistanceAtMost("wahl", "waal", 1), 1);
   assert.equal(editDistanceAtMost("bluebird", "bluuebird", 2), 1);
   assert.equal(editDistanceAtMost("debounce", "debouce", 1), 1);
   assert.equal(editDistanceAtMost("kitten", "sitting", 2), 3);
-  assert.equal(editDistanceAtMost("ab", "ba", 1), 2);
+  assert.equal(editDistanceAtMost("ab", "ba", 1), 1);
+  assert.equal(editDistanceAtMost("form", "from", 1), 1);
+  assert.equal(editDistanceAtMost("abcd", "badc", 1), 2);
+  assert.equal(editDistanceAtMost("abc", "cba", 2), 2);
   assert.equal(editBudget("cat"), 0);
   assert.equal(editBudget("wahl"), 1);
   assert.equal(editBudget("debounce"), 2);
@@ -256,6 +262,25 @@ test("a 4-letter word forgives one edit, and an 8-letter word forgives two", () 
   assert.equal(two.edits, 2);
   assert.equal(hit("debounce helper", "debuce"), undefined);
   assert.equal(hit("the cat sat", "cot"), undefined);
+});
+
+test("two neighboring letters swapped count as one change", () => {
+  const swapped = hit("from the folder", "form");
+  assert.equal(swapped.matchQuality, "fuzzy");
+  assert.equal(swapped.edits, 1);
+  assert.match(marked(swapped), /from/);
+
+  const invoice = hit("Invoice 1042 is paid", "invioce");
+  assert.equal(invoice.matchQuality, "fuzzy");
+  assert.equal(invoice.edits, 1);
+  assert.match(marked(invoice), /Invoice/);
+
+  const calendar = hit("Calendar Design review", "calnedar");
+  assert.equal(calendar.matchQuality, "fuzzy");
+  assert.equal(calendar.edits, 1);
+
+  assert.equal(hit("from the folder", "fmor"), undefined);
+  assert.equal(hit("abc", "cba"), undefined);
 });
 
 test("an OCR confusion does not use up the one-edit budget", () => {

@@ -7,7 +7,7 @@
 // text on a saturated region. A normal screenshot stays on the single pass.
 
 import Tesseract from "./vendor/tesseract/tesseract.esm.min.js";
-import { languageString } from "./languages.js";
+import { createCallGuard, languageString } from "./languages.js";
 import {
   LARGE_OCR_EDGE,
   extraReadIsUseful,
@@ -74,9 +74,9 @@ function canvasFromPixels(image) {
   return canvas;
 }
 
-async function readCanvas(worker, canvas, psm) {
+async function readCanvas(worker, canvas, psm, guard) {
   const options = psm ? { tessedit_pageseg_mode: String(psm) } : {};
-  const result = await worker.recognize(canvas, options, { text: true });
+  const result = await guard(worker.recognize(canvas, options, { text: true }));
   const text = String(result?.data?.text || "").trim();
   const confidence = Number(result?.data?.confidence);
   const safeConfidence = Number.isFinite(confidence) ? confidence : 0;
@@ -85,27 +85,33 @@ async function readCanvas(worker, canvas, psm) {
 
 export function createOcrEngine(langs = "eng") {
   const language = languageString(langs);
+  const calls = createCallGuard();
   let worker = null;
-  let generation = 0;
 
   async function engine() {
     if (worker) return worker;
-    const token = generation;
-    const created = await Tesseract.createWorker(language, 1, WORKER_OPTIONS);
-    if (token !== generation) {
-      await created.terminate().catch(() => {});
-      throw new Error("cancelled");
+    const token = calls.capture();
+    let created = null;
+    try {
+      created = await calls.guard(
+        Tesseract.createWorker(language, 1, WORKER_OPTIONS),
+        (late) => {
+          if (late && typeof late.terminate === "function") late.terminate().catch(() => {});
+        },
+      );
+      if (!calls.isCurrent(token)) throw new Error("cancelled");
+      await calls.guard(created.setParameters({
+        tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT,
+        user_defined_dpi: "300",
+      }));
+      if (!calls.isCurrent(token)) throw new Error("cancelled");
+      worker = created;
+      created = null;
+      return worker;
+    } catch (error) {
+      if (created && typeof created.terminate === "function") created.terminate().catch(() => {});
+      throw error;
     }
-    await created.setParameters({
-      tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT,
-      user_defined_dpi: "300",
-    });
-    if (token !== generation) {
-      await created.terminate().catch(() => {});
-      throw new Error("cancelled");
-    }
-    worker = created;
-    return created;
   }
 
   return {
@@ -113,16 +119,16 @@ export function createOcrEngine(langs = "eng") {
       return engine().then(() => {});
     },
     async recognizeDetailed(source) {
-      const token = generation;
       const bitmap = await createImageBitmap(source);
       const detail = { passes: 0, rotated: false, color: false, enlarged: false };
       try {
-        if (token !== generation) throw new Error("cancelled");
+        const token = calls.capture();
+        if (!calls.isCurrent(token)) throw new Error("cancelled");
         const longEdge = Math.max(bitmap.width, bitmap.height);
         const canvas = drawScaled(bitmap, OCR_MAX_EDGE);
         const current = await engine();
-        if (token !== generation) throw new Error("cancelled");
-        let read = await readCanvas(current, canvas);
+        if (!calls.isCurrent(token)) throw new Error("cancelled");
+        let read = await readCanvas(current, canvas, undefined, calls.guard);
         detail.passes += 1;
         const basePixels = readPixels(canvas);
         let pixels = basePixels;
@@ -130,9 +136,9 @@ export function createOcrEngine(langs = "eng") {
 
         if (needsRotationPass(read.quality)) {
           for (const quarter of [3, 1]) {
-            if (token !== generation) throw new Error("cancelled");
+            if (!calls.isCurrent(token)) throw new Error("cancelled");
             const turned = rotateQuarter(basePixels.data, basePixels.width, basePixels.height, quarter);
-            const alt = await readCanvas(current, canvasFromPixels(turned));
+            const alt = await readCanvas(current, canvasFromPixels(turned), undefined, calls.guard);
             detail.passes += 1;
             if (preferRead(alt.quality, read.quality)) {
               read = alt;
@@ -144,16 +150,16 @@ export function createOcrEngine(langs = "eng") {
           }
         }
 
-        if (token !== generation) throw new Error("cancelled");
+        if (!calls.isCurrent(token)) throw new Error("cancelled");
         const light = prepareLightInk(pixels.data, pixels.width, pixels.height);
         if (light.triggered && light.crop) {
           const crop = canvasFromPixels(light.crop);
-          let extra = await readCanvas(current, crop, Tesseract.PSM.SPARSE_TEXT);
+          let extra = await readCanvas(current, crop, Tesseract.PSM.SPARSE_TEXT, calls.guard);
           detail.passes += 1;
           detail.color = true;
           if (!extraReadIsUseful(extra.text, extra.confidence) && extra.confidence < 70) {
-            if (token !== generation) throw new Error("cancelled");
-            const block = await readCanvas(current, crop, Tesseract.PSM.SINGLE_BLOCK);
+            if (!calls.isCurrent(token)) throw new Error("cancelled");
+            const block = await readCanvas(current, crop, Tesseract.PSM.SINGLE_BLOCK, calls.guard);
             detail.passes += 1;
             if (block.confidence > extra.confidence) extra = block;
           }
@@ -165,14 +171,14 @@ export function createOcrEngine(langs = "eng") {
         }
 
         if (needsLargerPass(read.quality, longEdge)) {
-          if (token !== generation) throw new Error("cancelled");
+          if (!calls.isCurrent(token)) throw new Error("cancelled");
           let bigger = drawScaled(bitmap, OCR_LARGE_EDGE);
           if (turns) {
             const bigPixels = readPixels(bigger);
             const turned = rotateQuarter(bigPixels.data, bigPixels.width, bigPixels.height, turns);
             bigger = canvasFromPixels(turned);
           }
-          const alt = await readCanvas(current, bigger);
+          const alt = await readCanvas(current, bigger, undefined, calls.guard);
           detail.passes += 1;
           detail.enlarged = true;
           if (preferUpscale(alt.quality, read.quality)) read = alt;
@@ -188,15 +194,18 @@ export function createOcrEngine(langs = "eng") {
       return detailed.text;
     },
     async terminate() {
-      generation += 1;
+      calls.cancel();
       const current = worker;
       worker = null;
       if (!current) return;
-      try {
-        await current.terminate();
-      } catch {
-        // The worker is already gone.
-      }
+      // Stopping the worker can itself hang after a failed language load.
+      // The page only needs the in-flight call to reject, which cancel() did.
+      await Promise.race([
+        Promise.resolve().then(() => current.terminate()).catch(() => {}),
+        new Promise((resolve) => {
+          setTimeout(resolve, 400);
+        }),
+      ]);
     },
   };
 }

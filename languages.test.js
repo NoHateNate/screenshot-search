@@ -6,10 +6,15 @@ import test from "node:test";
 import {
   LANGUAGE_STORAGE_KEY,
   OCR_LANGUAGES,
+  createCallGuard,
+  languageDataUrl,
+  languageFileAvailable,
   languageHint,
   languageList,
   languageString,
+  languagesOnHand,
   normalizeLanguages,
+  offlineLanguageMessage,
   readStoredLanguages,
   writeStoredLanguages,
 } from "./languages.js";
@@ -109,7 +114,7 @@ test("the page offers the five languages and does not say English text only", ()
 
 test("the service worker precaches English only and caches other packs after download", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "screenshot-search-v9"/);
+  assert.match(sw, /const CACHE = "screenshot-search-v10"/);
   const shell = sw.slice(sw.indexOf("const SHELL"), sw.indexOf("self.addEventListener"));
   assert.match(shell, /languages\.js/);
   assert.match(shell, /eng\.traineddata\.gz/);
@@ -151,4 +156,119 @@ test("vendored language files are the fast models, gzip, with the documented siz
   const license = read("vendor/tessdata/LICENSE");
   assert.match(license, /Apache License/);
   assert.match(license, /Version 2\.0/);
+});
+
+function okResponse() {
+  return { ok: true, body: { cancel() {} } };
+}
+
+test("a language file counts as available only when the fetch succeeds", async () => {
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(String(url));
+    if (String(url).includes("eng.traineddata")) return okResponse();
+    return { ok: false, body: { cancel() {} } };
+  };
+  assert.equal(await languageFileAvailable("eng", { fetchImpl, timeoutMs: 50 }), true);
+  assert.equal(await languageFileAvailable("spa", { fetchImpl, timeoutMs: 50 }), false);
+  assert.match(seen[0], /eng\.traineddata\.gz$/);
+  assert.equal(String(languageDataUrl("deu")).endsWith("deu.traineddata.gz"), true);
+
+  const hand = await languagesOnHand(["spa", "eng", "fra"], { fetchImpl, timeoutMs: 50 });
+  assert.deepEqual(hand.ready, ["eng"]);
+  assert.deepEqual(hand.missing, ["spa", "fra"]);
+});
+
+test("a fetch that ignores abort still stops at the timeout", async () => {
+  const fetchImpl = () => new Promise(() => {});
+  const started = Date.now();
+  const ok = await languageFileAvailable("spa", { fetchImpl, timeoutMs: 40 });
+  assert.equal(ok, false);
+  assert.ok(Date.now() - started < 500);
+});
+
+test("a language fetch that hangs is treated as not downloaded", async () => {
+  const fetchImpl = (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new Error("aborted")));
+  });
+  const started = Date.now();
+  const hand = await languagesOnHand("eng+spa", { fetchImpl, timeoutMs: 40 });
+  assert.ok(Date.now() - started < 500);
+  assert.deepEqual(hand.ready, []);
+  assert.deepEqual(hand.missing, ["eng", "spa"]);
+});
+
+test("an aborted language check stops without calling the download a success", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return okResponse();
+  };
+  const hand = await languagesOnHand(["eng", "spa"], { fetchImpl, signal: controller.signal, timeoutMs: 50 });
+  assert.equal(calls, 0);
+  assert.deepEqual(hand.ready, []);
+  assert.deepEqual(hand.missing, ["eng", "spa"]);
+});
+
+test("a missing language explains the download and keeps the ones that are ready", () => {
+  const both = offlineLanguageMessage(["spa"], ["eng"]);
+  assert.match(both, /Spanish needs to be downloaded once while you are online/);
+  assert.match(both, /Indexing continues with English/);
+  const several = offlineLanguageMessage(["spa", "fra"], ["eng", "deu"]);
+  assert.match(several, /Spanish and French need to be downloaded once while you are online/);
+  assert.match(several, /Indexing continues with English and German/);
+  const none = offlineLanguageMessage(["spa"], []);
+  assert.match(none, /Indexing did not start/);
+  assert.match(none, /Search still works on text already saved/);
+});
+
+test("cancel rejects a call that never settles, and a later call can run", async () => {
+  const calls = createCallGuard();
+  const hung = calls.guard(new Promise(() => {}));
+  const raced = Promise.race([
+    hung.then(() => "resolved", (error) => error),
+    new Promise((resolve) => {
+      setTimeout(() => resolve("timeout"), 300);
+    }),
+  ]);
+  calls.cancel();
+  const result = await raced;
+  assert.equal(result instanceof Error, true);
+  assert.equal(result.message, "cancelled");
+  assert.equal(await calls.guard(Promise.resolve("next")), "next");
+});
+
+test("a worker that appears after cancel is still released", async () => {
+  const calls = createCallGuard();
+  let late = null;
+  let release;
+  const created = new Promise((resolve) => {
+    release = resolve;
+  });
+  const guarded = calls.guard(created, (worker) => {
+    late = worker;
+    worker.terminate();
+  });
+  const settled = guarded.then(() => "resolved", (error) => error);
+  calls.cancel();
+  assert.equal((await settled).message, "cancelled");
+  const worker = { terminated: false, terminate() { this.terminated = true; return Promise.resolve(); } };
+  release(worker);
+  await new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+  assert.equal(late, worker);
+  assert.equal(worker.terminated, true);
+});
+
+test("indexing checks language files before OCR and cancel abandons a hung call", () => {
+  const app = read("app.js");
+  const ocr = read("ocr.js");
+  assert.match(app, /languagesOnHand/);
+  assert.match(app, /offlineLanguageMessage/);
+  assert.match(app, /probeAbort\.abort\(\)/);
+  assert.match(ocr, /createCallGuard/);
+  assert.match(ocr, /calls\.cancel\(\)/);
 });

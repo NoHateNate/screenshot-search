@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Cancel stops indexing and returns the page to a usable state. It no longer stays on Stopping….
+- Turning on a language that is not on this device does not hang. The page says that language has to be downloaded once while you are online, and indexing continues with the languages that are available.
+- A close match can be two neighboring letters swapped. That counts as one change. strasse still finds Straße.
 - The dark theme is near-black, with a purple glow at the top of the page that fades out as you scroll. Light theme is unchanged.
 - The Firefox download link on the page and in the README points at the live listing, https://addons.mozilla.org/addon/screenshot-search/.
 - A Download section on the page and in the README offers three options: install on a computer, an Android APK, and the Firefox add-on. The install fallback now covers Chrome, Edge, Safari, and Firefox.
