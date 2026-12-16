@@ -91,6 +91,14 @@ test("light and dark text colors meet WCAG AA", () => {
   }
 });
 
+test("dark theme keeps a top glow and light does not", () => {
+  assert.equal(light.props["--page-glow"], "none");
+  assert.match(darkExplicit.props["--page-glow"], /radial-gradient/);
+  assert.match(themeCss, /background-image:\s*var\(--page-glow\)/);
+  assert.match(read("index.html"), /name="theme-color" content="#09080e"/);
+  assert.match(read("manifest.webmanifest"), /"theme_color": "#09080e"/);
+});
+
 test("the two dark token blocks match", () => {
   assert.deepEqual(darkExplicit.props, darkSystem.props);
   for (const name of Object.keys(light.props)) {
@@ -107,7 +115,7 @@ test("theme.css stays free of screenshot-search layout", () => {
 
 test("the service worker caches the theme assets", () => {
   const sw = read("sw.js");
-  assert.match(sw, /const CACHE = "screenshot-search-v8"/);
+  assert.match(sw, /const CACHE = "screenshot-search-v9"/);
   const files = [
     "theme.css",
     "theme.js",
