@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The dark theme uses the Freefall glow: a grainy magenta, orange, and gold band at the top of a near-black page. Light theme is a warm cream variant. Icons, the share image, and the README pictures match that look.
 - Cancel stops indexing and returns the page to a usable state. It no longer stays on Stopping….
 - Turning on a language that is not on this device does not hang. The page says that language has to be downloaded once while you are online, and indexing continues with the languages that are available.
 - A close match can be two neighboring letters swapped. That counts as one change. strasse still finds Straße.
