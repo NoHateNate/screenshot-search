@@ -21,6 +21,7 @@ const SHELL = [
   "./preprocess.js",
   "./favicon.svg",
   "./logo.svg",
+  "./glow-band.png",
   "./og.png",
   "./fonts/inter-latin.woff2",
   "./fonts/OFL.txt",

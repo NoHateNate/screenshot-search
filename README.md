@@ -198,7 +198,7 @@ Spanish, French, Portuguese, and German add 3,610,427 bytes. See [vendor/README.
 
 `theme.css` is the shared look for these small tools. Copy `theme.css`, `theme.js`, and the `fonts/` folder into another repo and link the stylesheet and script from the page. Keep each tool's layout in its own stylesheet. `theme.css` has no screenshot-search rules, so the same file can be dropped in unchanged.
 
-The theme follows `prefers-color-scheme`. A button with `data-theme-toggle` switches light and dark and stores the choice in `localStorage` under the key `theme`. On one GitHub Pages site the tools share that key, so the choice carries from one tool to the next. With no saved choice, the page follows the system.
+The theme follows `prefers-color-scheme`. Dark is the Freefall glow look: a grainy band of magenta, orange, and gold at the top of a near-black page. Light is a warm cream variant. A button with `data-theme-toggle` switches light and dark and stores the choice in `localStorage` under the key `theme`. On one GitHub Pages site the tools share that key, so the choice carries from one tool to the next. With no saved choice, the page follows the system.
 
 Tokens, set on `:root` and overridden for dark:
 
